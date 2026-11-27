@@ -3,8 +3,7 @@ $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $cands = New-Object System.Collections.Generic.List[string]
 $cands.Add((Join-Path $dir '.venv\Scripts\pythonw.exe'))
 $cands.Add((Join-Path $dir '.venv\Scripts\python.exe'))
-Get-ChildItem 'D:\myData\*\.venv\Scripts\pythonw.exe' | ForEach-Object { $cands.Add($_.FullName) }
-Get-ChildItem 'D:\myData\*\.venv\Scripts\python.exe' | ForEach-Object { $cands.Add($_.FullName) }
+Get-ChildItem (Join-Path $env:USERPROFILE '*\.venv\Scripts\pythonw.exe') -ErrorAction SilentlyContinue | ForEach-Object { $cands.Add($_.FullName) }
 foreach ($n in @('pythonw', 'python')) {
     $c = Get-Command $n -ErrorAction SilentlyContinue
     if ($c) { $cands.Add($c.Source) }

@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "OpenSearch 日志查询",
-    "description": "连接 OpenSearch Dashboards，提供按 requestId / 单号 / 商品+货位 / 最近报错检索日志的工具，用于快速排障。",
-    "detail": "docs/DETAIL.md"
-  }
-}

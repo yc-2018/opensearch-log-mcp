@@ -6,6 +6,9 @@ config.local.json
 __pycache__/
 *.pyc
 *.log
+_selftest_out.txt
+_gui_*.txt
 build/
 dist/
 *.spec
+dsh-bundle/

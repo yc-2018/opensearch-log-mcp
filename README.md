@@ -3,7 +3,7 @@
 一个**只读**的 OpenSearch Dashboards 日志查询 MCP 服务器（stdio 协议，纯 Python 标准库，无第三方依赖）。
 给 Agent 用：按 `requestId / 单号 / 商品+货位 / 最近报错` 一句话拉出日志现场，替代“翻代码 + 扫大表”的低效排障。
 
-> 现放到项目根目录 `D:\wms2\opensearch-log-mcp`，**已安装进 DSH profile（profile=desktop，bundle=`@local/opensearch-log-mcp`，link 指向本目录）**，MCP 连接名 `oslogs`。
+> 可通过 DSH 插件 bundle 或任意 MCP 客户端接入（见下文），MCP 连接名 `oslogs`。
 
 ## 目录
 
@@ -14,9 +14,7 @@ opensearch-log-mcp/
 ├── config.example.json    # 配置模板
 ├── .gitignore
 ├── README.md
-└── dsh-bundle/            # 可直接安装到 DSH 的“仅配置”bundle
-    ├── package.json
-    └── cordis.patch.yml
+└── (dsh-bundle/ 为本地 DSH 接入示例，未随仓库发布)
 ```
 
 ## 工作方式
@@ -64,8 +62,8 @@ opensearch-log-mcp/
 ## 手动运行 / 自检
 
 ```powershell
-$py = 'C:\Users\you\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
-$srv = 'D:\wms2\opensearch-log-mcp\server.py'
+$py = 'python'
+$srv = '<project>\server.py'
 
 # 1) 列出工具
 & $py $srv --list-tools
@@ -79,8 +77,7 @@ $srv = 'D:\wms2\opensearch-log-mcp\server.py'
 
 ## 注册到 DSH（配置型 bundle）
 
-`dsh-bundle/` 已按 DSH 的“仅配置 bundle”写好：`package.json`（`dsh.bundle.patch`）+ `cordis.patch.yml`（`transport: stdio` 拉起 `server.py`）。
-**已用 `plugin_manager` 安装进 profile（desktop）**，profile `package.json` 的 `dsh.profile.bundles` 已含 `@local/opensearch-log-mcp`，依赖为 `link:D:/wms2/opensearch-log-mcp/dsh-bundle`。装好后出现 `mcp__oslogs__by_request_id` 等工具（当前会话的工具清单在下一轮/新会话生效）。
+在 DSH 中用 `@deepseek-ai/dsh-mcp-client` 的配置型 bundle 接入：`transport: stdio`，`command` 指向你的 Python（或发行版 `oslogs-mcp.exe`），`args` 指向 `server.py`。示例（占位符自行替换）：
 
 `dsh-bundle/cordis.patch.yml` 关键内容：
 
@@ -91,12 +88,12 @@ $srv = 'D:\wms2\opensearch-log-mcp\server.py'
       config:
         serverName: oslogs
         transport: stdio
-        command: 'C:/Users/you/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe'
-        args: ['D:/wms2/opensearch-log-mcp/server.py']
+        command: 'python'
+        args: ['<project>/server.py']
         env:
           OSB_URL: 'http://localhost:5601'
           OSB_INDEX: 'ucien-wms-server-prod2-*'
-          OSB_CONFIG: 'D:/wms2/opensearch-log-mcp/config.local.json'
+          OSB_CONFIG: '<project>/config.local.json'
         failOnStartupError: true
 ```
 
@@ -108,8 +105,8 @@ $srv = 'D:\wms2\opensearch-log-mcp\server.py'
 {
   "mcpServers": {
     "oslogs": {
-      "command": "C:/Users/you/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe",
-      "args": ["D:/wms2/opensearch-log-mcp/server.py"],
+      "command": "python",
+      "args": ["<project>/server.py"],
       "env": {
         "OSB_URL": "http://localhost:5601",
         "OSB_INDEX": "ucien-wms-server-prod2-*",
@@ -131,7 +128,7 @@ by_request_id  request_id=3057869775344060449  from=now-24h
 
 配合数据库（`dbsync` 的 `wms_prod_2` 等）一次核对，即可定位“哪条数据错、怎么修”。
 
-## 配置中心（图形界面，参考 `D:\myData\数据库同步\mcp`）
+## 配置中心（图形界面，参考 `<another MCP project>`）
 
 双击 `配置中心.bat` 打开桌面“配置中心”（pywebview）：
 - **连接配置**：填 Dashboards 地址 / 账号 / 口令 / 索引 / 默认时间窗，点“保存配置”写入同目录 `config.local.json`，点“测试连接”验证；`server.py` 启动时自动读取该文件（无需在客户端里塞 env）。
@@ -161,3 +158,5 @@ git push origin v1.0.0
 ```
 > 约定仓库根目录即本项目（`server.py` 在根）。若项目在子目录，给各 step 加 `working-directory`。
 > 发行包内的 `config.example.json` 复制为 `config.local.json` 并填好即可用；exe 会读取**同级**的 `config.local.json`。
+
+
