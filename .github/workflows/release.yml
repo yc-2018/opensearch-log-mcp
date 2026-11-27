@@ -1,0 +1,105 @@
+name: Build & Release
+
+# 触发：推送 v* 标签，或在 Actions 页面手动运行并填 tag。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+
+permissions:
+  contents: write   # 创建 Release 需要
+
+env:
+  PYTHON_VERSION: '3.12'
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  build-windows:
+    name: Build (Windows x64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Sanity check (compile + tools list)
+        run: |
+          python -m py_compile server.py
+          python server.py --list-tools | Out-Null
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build server (onedir)
+        run: python -m PyInstaller --clean --noconfirm --onedir --name oslogs-mcp server.py
+
+      - name: Assemble server (onedir) package
+        run: |
+          Copy-Item config.example.json dist\oslogs-mcp\config.example.json -Force
+          if (Test-Path README.md) { Copy-Item README.md dist\oslogs-mcp\README.md -Force }
+          Compress-Archive -Path dist\oslogs-mcp\* -DestinationPath "oslogs-mcp-$env:TAG-windows-x64.zip" -Force
+
+      - name: Build server (onefile)
+        run: python -m PyInstaller --clean --noconfirm --onefile --name oslogs-mcp-onefile server.py
+
+      - name: Assemble server (onefile) package
+        run: |
+          New-Item -ItemType Directory -Force dist\onefile | Out-Null
+          Copy-Item dist\oslogs-mcp-onefile.exe dist\onefile\oslogs-mcp.exe -Force
+          Copy-Item config.example.json dist\onefile\config.example.json -Force
+          Compress-Archive -Path dist\onefile\* -DestinationPath "oslogs-mcp-onefile-$env:TAG-windows-x64.zip" -Force
+
+      # 可选：把 pywebview 配置中心也打成 exe（无 Python 可双击）。失败不影响主产物。
+      - name: Build configurator exe (optional, best-effort)
+        continue-on-error: true
+        run: |
+          python -m pip install pywebview
+          python -m PyInstaller --clean --noconfirm --onedir --windowed --name oslogs-configurator --collect-all webview --add-data "configurator.html;." --add-data "configurator.js;." --add-data "configurator.css;." --add-data "icons;icons" configurator.py
+          Compress-Archive -Path dist\oslogs-configurator\* -DestinationPath "oslogs-configurator-$env:TAG-windows-x64.zip" -Force
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-packages
+          path: "*.zip"
+          if-no-files-found: warn
+
+  release:
+    name: Publish GitHub Release
+    needs: build-windows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-packages
+          path: artifacts
+
+      - name: List packages
+        run: ls -R artifacts
+
+      - name: Create / update release and upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: |
+            artifacts/*.zip
+            artifacts/**/*.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

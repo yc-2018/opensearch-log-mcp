@@ -1,0 +1,11 @@
+# local secrets / config must not be committed
+config.local.json
+*.local.json
+.env
+.venv/
+__pycache__/
+*.pyc
+*.log
+build/
+dist/
+*.spec

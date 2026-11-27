@@ -1,0 +1,9 @@
+{
+  "url": "http://localhost:5601",
+  "user": "REPLACE_WITH_READONLY_USER",
+  "password": "REPLACE_WITH_PASSWORD",
+  "index": "ucien-wms-server-prod2-*",
+  "default_window": "3h",
+  "timeout": 30,
+  "verify_tls": true
+}
