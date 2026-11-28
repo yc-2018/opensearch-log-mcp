@@ -26,6 +26,16 @@
     return String(value == null ? "" : value).replace(/[&<>\"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   }
 
+  async function nAlert(message, title) {
+    try { await api().alert(String(message == null ? "" : message), title || "提示"); }
+    catch (e) { window.alert(message); }
+  }
+
+  async function nConfirm(message, title) {
+    try { return await api().confirm(String(message == null ? "" : message), title || "确认"); }
+    catch (e) { return window.confirm(message); }
+  }
+
   // ---------- connection config ----------
   async function loadConfig() {
     try {
@@ -117,33 +127,37 @@
 
   async function install(agent, scope) {
     const scopeText = scope === "global" ? "全局配置（所有项目）" : "当前项目";
-    if (!window.confirm(`确认将 oslogs 写入${scopeText}？`)) return;
+    if (!(await nConfirm(`确认将 oslogs 写入${scopeText}？`, "安装确认"))) return;
     try {
       const result = await api().install(agent, scope, $("#projectPath").value);
-      notice(result.msg || (result.ok ? "安装完成" : "安装失败"), !result.ok);
+      const msg = result.msg || (result.ok ? "安装完成" : "安装失败");
+      notice(msg, !result.ok);
+      await nAlert(msg, result.ok ? "已完成" : (result.already ? "提示" : "未完成"));
       if (result.state) { state = result.state; render(); }
       else await scan();
-    } catch (error) { notice(String(error), true); }
+    } catch (error) { notice(String(error), true); await nAlert(String(error), "出错"); }
   }
 
   async function uninstallGlobal(agentId) {
     const agent = state && state.agents.find((item) => item.id === agentId);
     const name = agent ? agent.name : agentId;
-    if (!window.confirm(`确认关闭 ${name} 的 oslogs 全局配置？\n只会移除全局配置，其他 MCP 配置不会改动。`)) return;
+    if (!(await nConfirm(`确认关闭 ${name} 的 oslogs 全局配置？\n只会移除全局配置，其他 MCP 配置不会改动。`, "关闭确认"))) return;
     try {
       const result = await api().uninstall(agentId, "global", $("#projectPath").value);
       if (result.state) { state = result.state; render(); }
       else await scan();
-      notice(result.msg || (result.ok ? "已关闭全局配置" : "关闭失败"), !result.ok);
-    } catch (error) { notice(String(error), true); }
+      const msg = result.msg || (result.ok ? "已关闭全局配置" : "关闭失败");
+      notice(msg, !result.ok);
+      await nAlert(msg, result.ok ? "已完成" : (result.already ? "提示" : "未完成"));
+    } catch (error) { notice(String(error), true); await nAlert(String(error), "出错"); }
   }
 
   async function chooseProject() {
     try {
       const result = await api().choose_project();
       if (result.ok && result.path) { $("#projectPath").value = result.path; await scan(); }
-      else if (!result.ok) notice(result.msg, true);
-    } catch (error) { notice(String(error), true); }
+      else if (!result.ok) await nAlert(result.msg || "未选择目录", "提示");
+    } catch (error) { await nAlert(String(error), "出错"); }
   }
 
   function init() {

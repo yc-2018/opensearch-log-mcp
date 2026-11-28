@@ -614,6 +614,23 @@ class ConfiguratorApi:
             return str(SERVER_EXE), []
         return str(Path(sys.executable).resolve()), [str(SERVER_FILE)]
 
+    @staticmethod
+    def _mb(text, title, flags):
+        try:
+            import ctypes
+            return ctypes.windll.user32.MessageBoxW(0, str(text), str(title), flags)
+        except Exception:
+            return 1
+
+    def alert(self, message="", title="提示"):
+        """原生 Windows 信息弹窗（MB_OK | MB_ICONINFORMATION）。"""
+        self._mb(message, title, 0x00000040)
+        return True
+
+    def confirm(self, message="", title="确认"):
+        """原生 Windows 确认弹窗（MB_YESNO | MB_ICONQUESTION），返回是否点“是”。"""
+        return self._mb(message, title, 0x00000004 | 0x00000020) == 6
+
     def get_config(self):
         cfg = {"url": "http://localhost:5601", "user": "", "password": "",
                "index": "ucien-wms-server-prod2-*", "default_window": "3h",
