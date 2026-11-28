@@ -145,18 +145,22 @@ by_request_id  request_id=3057869775344060449  from=now-24h
 
 ## 发布（GitHub Actions）
 
-`.github/workflows/release.yml`：打 `v*` 标签（或手动运行并填 tag）即触发，在 **windows-latest** 上：
-1. `PyInstaller` 构建 `oslogs-mcp`（onedir，主产物）与 `oslogs-mcp-onefile`（单文件 exe）；
-2. 尽力构建 `oslogs-configurator`（pywebview 配置中心 exe，失败不影响主产物）；
-3. 打包为 `*-<tag>-windows-x64.zip`；
-4. 用 `softprops/action-gh-release` 创建/更新 **GitHub Release** 并上传这些 zip。
+`.github/workflows/release.yml`：打 `v*` 标签（或手动运行并填 tag）即触发，在 **windows-latest** 上构建并发布**单个** `oslogs-<tag>-windows-x64.zip`，内含：
+- `server/`：`oslogs-mcp.exe`（MCP 服务器，onedir）
+- `configurator/`：`oslogs-configurator.exe`（pywebview 配置中心，若可构建）
+- `config.example.json`、`README.md`
 
 用法：
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
-> 约定仓库根目录即本项目（`server.py` 在根）。若项目在子目录，给各 step 加 `working-directory`。
-> 发行包内的 `config.example.json` 复制为 `config.local.json` 并填好即可用；exe 会读取**同级**的 `config.local.json`。
+> 发行包里把 `config.example.json` 复制为 `config.local.json` 放到要用的 exe 同级并填好即可。
+
+## 新电脑初始化（可选）
+
+首次在新电脑用源码版时，双击 `初始化环境.bat`（或 `powershell -File setup.ps1`）即可：创建项目 `.venv` → 升级 pip → 安装 `pywebview`。完成后 `配置中心.bat` / `launch.ps1` 会优先使用项目 `.venv`，双击即可打开配置中心。
+- 需本机已安装 Python 3.10+（加入 PATH）；没有 Python 可直接使用发行版里的 `oslogs-configurator.exe` / `oslogs-mcp.exe`。
+- `.venv/` 已在 `.gitignore`，不会提交；可用 `setup.ps1 -Check` 快速自检。
 
 
