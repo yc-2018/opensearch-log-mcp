@@ -61,7 +61,7 @@ jobs:
           Copy-Item dist\oslogs-mcp\* "$rel\server\" -Recurse -Force
           Copy-Item config.example.json $rel\ -Force
           if (Test-Path README.md) { Copy-Item README.md $rel\ -Force }
-          if (Test-Path dist\oslogs-configurator.exe) { Copy-Item dist\oslogs-configurator.exe "$rel\oslogs-configurator.exe" -Force }
+          if (Test-Path dist\oslogs-configurator.exe) { Copy-Item dist\oslogs-configurator.exe "$rel\配置中心.exe" -Force }
           elseif (Test-Path dist\oslogs-configurator) { Copy-Item dist\oslogs-configurator "$rel\configurator" -Recurse -Force }
           if (Test-Path configurator-win.ps1) {
             New-Item -ItemType Directory -Force "$rel\winforms" | Out-Null

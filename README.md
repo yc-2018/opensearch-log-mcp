@@ -5,13 +5,12 @@
 ## 用发行包（推荐，无需装 Python）
 下载 Releases 的 `oslogs-<tag>-windows-x64.zip`，解压后：
 ```
-oslogs-configurator.exe   # 双击配置（单文件）
-打开配置中心.bat           # 等价快捷入口
+配置中心.exe              # 双击配置（单文件）
 使用说明.txt
 config.example.json
 server\oslogs-mcp.exe     # MCP 服务器，客户端自动拉起
 ```
-1. 双击 `oslogs-configurator.exe`，填 地址/账号/口令/索引/默认时间窗 → 保存（自动写入 `server\config.local.json`）。
+1. 双击 `配置中心.exe`，填 地址/账号/口令/索引/默认时间窗 → 保存（自动写入 `server\config.local.json`）。
 2. 在配置中心选客户端（Cursor / Claude 等）点“安装”，MCP 指向 `server\oslogs-mcp.exe`。
 
 ## 从源码
