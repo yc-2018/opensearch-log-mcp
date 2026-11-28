@@ -49,7 +49,7 @@
   async function checkUpdate() {
     try {
       const r = await api().check_update();
-      if (!r || !r.ok) { await nAlert((r && r.msg) || "检查更新失败", "检查更新"); return; }
+      if (!r || !r.ok) { openUrl("https://github.com/yc-2018/opensearch-log-mcp/releases/latest"); return; }
       if (r.is_newer) {
         const go = await nConfirm(`当前 v${r.current}，发现新版本 v${r.latest}，是否前往查看？`, "检查更新");
         if (go) openUrl(r.latest_url || "https://github.com/yc-2018/opensearch-log-mcp/releases/latest");

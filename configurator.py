@@ -688,7 +688,7 @@ class ConfiguratorApi:
         return {"version": APP_VERSION, "repo": "yc-2018/opensearch-log-mcp"}
 
     def check_update(self):
-        """读取 GitHub 最新 release 的 tag 与内置版本比较。"""
+        """通过 GitHub releases/latest 的重定向取最新 tag，与内置版本比较（避开 API 限流）。"""
         def tup(v):
             parts = []
             for p in str(v).split("."):
@@ -698,12 +698,14 @@ class ConfiguratorApi:
                 parts.append(0)
             return tuple(parts[:3])
         try:
-            api_url = "https://api.github.com/repos/yc-2018/opensearch-log-mcp/releases/latest"
-            req = urllib.request.Request(api_url, headers={"Accept": "application/vnd.github+json", "User-Agent": "oslogs-config"})
+            url = "https://github.com/yc-2018/opensearch-log-mcp/releases/latest"
+            req = urllib.request.Request(url, headers={"User-Agent": "oslogs-config"})
             with urllib.request.urlopen(req, timeout=10) as r:
-                data = json.loads(r.read().decode("utf-8", "replace"))
-            latest = str(data.get("tag_name") or "").lstrip("vV")
-            url = data.get("html_url") or "https://github.com/yc-2018/opensearch-log-mcp/releases/latest"
+                final = r.geturl()
+            tag = final.rstrip("/").split("/")[-1]
+            latest = tag.lstrip("vV")
+            if not latest or not latest[:1].isdigit():
+                return {"ok": False, "current": APP_VERSION, "msg": "无法解析最新版本（%s）" % final}
             return {"ok": True, "current": APP_VERSION, "latest": latest,
                     "latest_url": url, "is_newer": tup(latest) > tup(APP_VERSION)}
         except Exception as exc:
