@@ -9,12 +9,25 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
+import urllib.parse
+import urllib.error
+import http.cookiejar
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent
-APP_DIR = Path(__file__).resolve().parent
+def _base_dir():
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+ROOT_DIR = _base_dir()
+APP_DIR = ROOT_DIR
 SERVER_FILE = APP_DIR / "server.py"
-CONFIG_FILE = APP_DIR / "config.local.json"
+SERVER_DIR = APP_DIR / "server"
+SERVER_EXE = SERVER_DIR / "oslogs-mcp.exe"
+# 服务器读取“与 server 可执行文件同级”的 config.local.json：
+# 打包布局 -> <root>\server\config.local.json；源码布局 -> 项目根的 config.local.json
+CONFIG_FILE = (SERVER_DIR if SERVER_DIR.is_dir() else APP_DIR) / "config.local.json"
 MCP_NAME = "oslogs"
 BUNDLE_NAME = "@local/opensearch-log-mcp"
 UNBLOCK_EXTENSIONS = {".dll", ".exe", ".pyd"}
@@ -595,7 +608,11 @@ def _run_cli(binary, args, cwd=None):
 class ConfiguratorApi:
     @staticmethod
     def runtime():
-        return str(Path(sys.executable).resolve()), str(SERVER_FILE)
+        # 打包(exe)且存在 server\oslogs-mcp.exe：客户端直接指向该 exe（无参数）；
+        # 否则（源码）用当前 Python 运行 server.py。
+        if getattr(sys, "frozen", False) and SERVER_EXE.exists():
+            return str(SERVER_EXE), []
+        return str(Path(sys.executable).resolve()), [str(SERVER_FILE)]
 
     def get_config(self):
         cfg = {"url": "http://localhost:5601", "user": "", "password": "",
@@ -623,15 +640,30 @@ class ConfiguratorApi:
 
     def test_connection(self, url=None, user=None, password=None, index=None, default_window=None):
         try:
-            if _osb is None:
-                raise RuntimeError("server.py 不在同目录，无法复用连接逻辑")
             cfg = {"url": (url or "http://localhost:5601").rstrip("/"),
                    "user": user or "", "password": password or "",
-                   "index": index or "ucien-wms-server-prod2-*", "timeout": 20, "verify_tls": True}
+                   "index": index or "ucien-wms-server-prod2-*", "timeout": 20}
             started = time.time()
-            client = _osb.OSBClient(cfg)
-            client.login()
-            resp = client.search(cfg["index"], {"size": 0, "track_total_hits": True, "query": {"match_all": {}}})
+            cj = http.cookiejar.CookieJar()
+            opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+
+            def _post(path, body):
+                data = json.dumps(body).encode("utf-8")
+                req = urllib.request.Request(cfg["url"] + path, data=data, method="POST")
+                req.add_header("Content-Type", "application/json")
+                req.add_header("osd-xsrf", "true")
+                with opener.open(req, timeout=cfg["timeout"]) as r:
+                    return r.status, r.read().decode("utf-8", "replace")
+
+            st, _ = _post("/auth/login", {"username": cfg["user"], "password": cfg["password"]})
+            if st != 200:
+                raise RuntimeError("登录失败 HTTP %s" % st)
+            p = urllib.parse.quote(cfg["index"] + "/_search", safe="")
+            st, txt = _post("/api/console/proxy?path=" + p + "&method=POST",
+                            {"size": 0, "track_total_hits": True, "query": {"match_all": {}}})
+            if st != 200:
+                raise RuntimeError("查询失败 HTTP %s" % st)
+            resp = json.loads(txt)
             ms = int((time.time() - started) * 1000)
             total = ((resp.get("hits") or {}).get("total") or {})
             total = total.get("value") if isinstance(total, dict) else total
@@ -649,8 +681,8 @@ class ConfiguratorApi:
 
     def scan(self, project=""):
         project = _project_path(project)
-        python, server = self.runtime()
-        result = {"project": project, "python": python, "server": server, "agents": []}
+        command, args = self.runtime()
+        result = {"project": project, "python": command, "server": " ".join(args), "agents": []}
         for agent_id, definition in AGENT_DEFINITIONS.items():
             binary = next((path for path in (_command_path(name) for name in definition["commands"]) if path), "")
             detected = bool(binary) or any(path.exists() for path in definition["detect_paths"]())
@@ -712,30 +744,30 @@ class ConfiguratorApi:
             return {"ok": True, "already": True, "msg": "%s 已经安装" % agent["name"]}
 
         definition = AGENT_DEFINITIONS[agent_id]
-        python, server = self.runtime()
+        command, args = self.runtime()
         try:
             if definition["kind"] == "codex":
                 if scope == "global" and agent["binary"]:
-                    _run_cli(agent["binary"], ["mcp", "add", MCP_NAME, "--", python, server])
+                    _run_cli(agent["binary"], ["mcp", "add", MCP_NAME, "--", command] + args)
                 else:
                     _write_codex_project_config(
                         agent["global_config"] if scope == "global" else agent["project_config"],
-                        python, [server])
+                        command, args)
             elif definition["kind"] == "claude":
                 if not agent["binary"]:
                     return {"ok": False, "msg": "Claude Code 未安装或未加入 PATH"}
                 cli_scope = "user" if scope == "global" else "project"
-                _run_cli(agent["binary"], ["mcp", "add", "--scope", cli_scope, MCP_NAME, "--", python, server], cwd=project)
+                _run_cli(agent["binary"], ["mcp", "add", "--scope", cli_scope, MCP_NAME, "--", command] + args, cwd=project)
             elif definition["kind"] == "opencode":
                 config = agent["global_config"] if scope == "global" else agent["project_config"]
-                _write_opencode_config(config, python, [server])
+                _write_opencode_config(config, command, args)
             elif definition["kind"] == "dsh":
                 if _dsh_bundle_installed():
                     return {"ok": False, "already": True, "msg": "DSH 已通过插件(bundle)安装；如需启停/卸载请在 DSH 的 Plugins 中操作"}
-                _write_dsh_config(python, [server])
+                _write_dsh_config(command, args)
             else:
                 config = agent["global_config"] if scope == "global" else agent["project_config"]
-                entry = {"command": python, "args": [server]}
+                entry = {"command": command, "args": args}
                 if agent_id in ("codebuddy", "vscode"):
                     entry = {"type": "stdio", **entry}
                 _write_json_mcp_config(config, entry, definition.get("section", "mcpServers"))

@@ -50,7 +50,7 @@ jobs:
         run: |
           if (Test-Path configurator.py) {
             python -m pip install pywebview
-            python -m PyInstaller --clean --noconfirm --onedir --windowed --name oslogs-configurator --collect-all webview --add-data "configurator.html;." --add-data "configurator.js;." --add-data "configurator.css;." --add-data "icons;icons" configurator.py
+            python -m PyInstaller --clean --noconfirm --onefile --windowed --name oslogs-configurator --collect-all webview --collect-all clr_loader --collect-all pythonnet --add-data "configurator.html;." --add-data "configurator.js;." --add-data "configurator.css;." --add-data "icons;icons" configurator.py
           }
 
       - name: Assemble single release folder
@@ -61,7 +61,8 @@ jobs:
           Copy-Item dist\oslogs-mcp\* "$rel\server\" -Recurse -Force
           Copy-Item config.example.json $rel\ -Force
           if (Test-Path README.md) { Copy-Item README.md $rel\ -Force }
-          if (Test-Path dist\oslogs-configurator) { Copy-Item dist\oslogs-configurator "$rel\configurator" -Recurse -Force }
+          if (Test-Path dist\oslogs-configurator.exe) { Copy-Item dist\oslogs-configurator.exe "$rel\oslogs-configurator.exe" -Force }
+          elseif (Test-Path dist\oslogs-configurator) { Copy-Item dist\oslogs-configurator "$rel\configurator" -Recurse -Force }
           if (Test-Path configurator-win.ps1) {
             New-Item -ItemType Directory -Force "$rel\winforms" | Out-Null
             Copy-Item configurator-win.ps1 "$rel\winforms\" -Force
