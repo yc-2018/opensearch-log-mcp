@@ -3,37 +3,62 @@ $ErrorActionPreference = 'Stop'
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $venv = Join-Path $dir '.venv'
 $vpy = Join-Path $venv 'Scripts\python.exe'
+$portable = Join-Path $dir 'python-portable\python.exe'
 
-function Get-SysPython {
+function Resolve-Python {
+    if ($env:OSB_PYTHON -and (Test-Path $env:OSB_PYTHON)) { return [pscustomobject]@{ exe = $env:OSB_PYTHON; src = 'OSB_PYTHON 环境变量' } }
+    if (Test-Path $portable) { return [pscustomobject]@{ exe = $portable; src = '便携 Python(python-portable)' } }
     foreach ($n in @('py', 'python')) {
         $c = Get-Command $n -ErrorAction SilentlyContinue
-        if ($c) { return [pscustomobject]@{ exe = $c.Source; name = $n } }
+        if ($c) { return [pscustomobject]@{ exe = $c.Source; src = 'PATH' } }
     }
     return $null
 }
 
-$sys = Get-SysPython
+$sys = Resolve-Python
 
 if ($Check) {
-    if ($sys) { Write-Host ("找到 Python: " + $sys.exe) } else { Write-Host "未找到 Python（py/python 不在 PATH）" }
+    if ($sys) { Write-Host ("Python: " + $sys.exe + " (" + $sys.src + ")") } else { Write-Host "未找到 Python" }
     Write-Host ("项目 .venv 存在: " + (Test-Path $vpy))
-    if (Test-Path $vpy) {
-        & $vpy -c "import webview; print('pywebview 可用')" 2>$null
-    }
+    if (Test-Path $vpy) { & $vpy -c "import webview; print('pywebview 可用')" 2>$null }
     exit 0
 }
 
 if (-not $sys) {
-    Write-Host "未找到 Python。请先安装 Python 3.10+（安装时勾选 Add python.exe to PATH）。" -ForegroundColor Red
-    Write-Host "或直接使用发行版里的 oslogs-configurator.exe / oslogs-mcp.exe（无需 Python）。" -ForegroundColor Yellow
-    exit 1
+    Write-Host "未检测到 Python。" -ForegroundColor Yellow
+    Write-Host "  方案一：安装 Python（官方安装包，安装时务必勾选 Add python.exe to PATH）"
+    Write-Host "          下载 https://www.python.org/downloads/windows/   或   winget install -e --id Python.Python.3.12"
+    Write-Host "  方案二：使用便携 Python —— 解压到本目录 python-portable\ (需含 python-portable\python.exe)，或设置环境变量 OSB_PYTHON 指向其 python.exe（便携版需是完整版，支持 venv/pip）"
+    Write-Host "  方案三：不装 Python，直接用发行版里的 oslogs-configurator.exe / oslogs-mcp.exe" -ForegroundColor Green
+    Write-Host ""
+
+    $winget = Get-Command winget -ErrorAction SilentlyContinue
+    if ($winget) {
+        $ans = Read-Host "是否现在用 winget 自动安装 Python 3.12？(Y/N)"
+        if ($ans -match '^(y|Y)') {
+            Write-Host "执行 winget install -e --id Python.Python.3.12 ..."
+            & winget install -e --id Python.Python.3.12 --silent --accept-package-agreements --accept-source-agreements
+            $sys = Resolve-Python
+            if (-not $sys) {
+                Write-Host "已执行安装。请关闭本窗口，重新双击 初始化环境.bat（让 PATH 生效）。" -ForegroundColor Yellow
+                exit 1
+            }
+        }
+    }
+    if (-not $sys) {
+        $ans2 = Read-Host "是否打开 python.org 下载页面？(Y/N)"
+        if ($ans2 -match '^(y|Y)') { Start-Process "https://www.python.org/downloads/windows/" }
+        Write-Host "未安装 Python，初始化结束。"
+        exit 1
+    }
 }
-Write-Host ("使用 Python: " + $sys.exe)
+
+Write-Host ("使用 Python: " + $sys.exe + " (" + $sys.src + ")")
 
 if (-not (Test-Path $vpy)) {
     Write-Host "创建项目虚拟环境 .venv ..."
     & $sys.exe -m venv $venv
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $vpy)) { Write-Host "创建 venv 失败" -ForegroundColor Red; exit 1 }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $vpy)) { Write-Host "创建 venv 失败（便携版需支持 venv/pip）" -ForegroundColor Red; exit 1 }
 } else {
     Write-Host "项目 .venv 已存在，跳过创建。"
 }

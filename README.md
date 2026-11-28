@@ -160,7 +160,7 @@ git push origin v0.1.1
 ## 新电脑初始化（可选）
 
 首次在新电脑用源码版时，双击 `初始化环境.bat`（或 `powershell -File setup.ps1`）即可：创建项目 `.venv` → 升级 pip → 安装 `pywebview`。完成后 `配置中心.bat` / `launch.ps1` 会优先使用项目 `.venv`，双击即可打开配置中心。
-- 需本机已安装 Python 3.10+（加入 PATH）；没有 Python 可直接使用发行版里的 `oslogs-configurator.exe` / `oslogs-mcp.exe`。
-- `.venv/` 已在 `.gitignore`，不会提交；可用 `setup.ps1 -Check` 快速自检。
+- **未装 Python 时**，`初始化环境.bat` 会给出下载指引，并可：① 用 `winget install -e --id Python.Python.3.12` 自动安装；② 使用便携 Python（解压到本目录 `python-portable\` 使其有 `python-portable\python.exe`，或设环境变量 `OSB_PYTHON` 指向其 python.exe，需完整版以支持 venv/pip）；③ 或干脆不装，直接用发行版里的 `oslogs-configurator.exe` / `oslogs-mcp.exe`。
+- 需 Python 3.10+；`.venv/` 已在 `.gitignore` 不会提交；可用 `setup.ps1 -Check` 快速自检。
 
 
