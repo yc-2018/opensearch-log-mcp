@@ -42,6 +42,8 @@ server\oslogs-mcp.exe     # MCP 服务器，客户端自动拉起
 | `recent_errors` | 最近 ERROR/WARN/500（`min_level`/`only_http_5xx` 降噪） |
 | `http_5xx_summary` | 汇总 500：总数 / Top URL |
 
+> 时间参数 `from`/`to` 支持：`now`、`now-3h`、`now-24h`、**`today`**、**`yesterday`**、**`YYYY-MM-DD`（按本地时区整天）**、ISO8601。默认窗口由配置 `default_window` 决定，可被单次调用覆盖。
+
 ## 其它客户端（通用 mcpServers）
 ```json
 {"mcpServers":{"oslogs":{"command":"<path>\\server\\oslogs-mcp.exe","args":[]}}}

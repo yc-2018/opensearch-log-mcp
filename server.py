@@ -143,35 +143,53 @@ def _utcnow():
     return datetime.datetime.now(datetime.timezone.utc)
 
 
+def _naive_local_to_utc_z(dt):
+    # dt 视为本地时间(naive)，换成 UTC 的 Z 字符串
+    return datetime.datetime.fromtimestamp(dt.timestamp(), tz=datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def parse_bound(s, default_offset_hours=3, is_end=False):
-    """Accept 'now', 'now-3h', 'now-24h', ISO8601 (Z or offset) or 'YYYY-MM-DD HH:MM:SS'."""
+    """Accept: now / now-3h / now-24h / today / yesterday / YYYY-MM-DD[ HH:MM:SS] / ISO8601(Z或时区)。
+    today/yesterday/纯日期按本地时区整天(开始或次日开始)换算为 UTC。"""
     if s is None or s == "":
         t = _utcnow() if is_end else (_utcnow() - datetime.timedelta(hours=default_offset_hours))
         return t.strftime("%Y-%m-%dT%H:%M:%SZ")
-    s = str(s).strip()
-    if s == "now":
+    raw = str(s).strip()
+    low = raw.lower()
+    if low == "now":
         return _utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
-    m = re.match(r"^now-(\d+)([smhdw])$", s)
+    if low in ("today", "yesterday"):
+        base = datetime.datetime.now()  # 本地时间(naive)
+        if low == "yesterday":
+            base = base - datetime.timedelta(days=1)
+        start = datetime.datetime.combine(base.date(), datetime.time.min)
+        if is_end:
+            start = start + datetime.timedelta(days=1)
+        return _naive_local_to_utc_z(start)
+    m = re.match(r"^now-(\d+)([smhdw])$", low)
     if m:
         n = int(m.group(1))
         unit = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[m.group(2)]
         t = _utcnow() - datetime.timedelta(seconds=n * unit)
         return t.strftime("%Y-%m-%dT%H:%M:%SZ")
-    if s.endswith("Z") or re.search(r"[+-]\d\d:?\d\d$", s):
-        return s
-    if "T" in s:
-        return s + "Z"
-    # 'YYYY-MM-DD HH:MM:SS'
+    if raw.endswith("Z") or re.search(r"[+-]\d\d:?\d\d$", raw):
+        return raw
+    if "T" in raw:
+        return raw + "Z"
+    # 'YYYY-MM-DD HH:MM:SS'（本地时间）
     try:
-        dt = datetime.datetime.strptime(s, "%Y-%m-%d %H:%M:%S")
-        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        dt = datetime.datetime.strptime(raw, "%Y-%m-%d %H:%M:%S")
+        return _naive_local_to_utc_z(dt)
     except ValueError:
         pass
+    # 'YYYY-MM-DD'（本地整天；end 取次日 00:00）
     try:
-        dt = datetime.datetime.strptime(s, "%Y-%m-%d")
-        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        d = datetime.datetime.strptime(raw, "%Y-%m-%d")
+        if is_end:
+            d = d + datetime.timedelta(days=1)
+        return _naive_local_to_utc_z(d)
     except ValueError:
-        return s
+        return raw
 
 
 def time_filter(frm, to):
