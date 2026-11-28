@@ -230,10 +230,18 @@ def unblock_bundled_runtime_files():
 
 def resource_path(name):
     """Resolve a configurator asset in source and PyInstaller runtimes."""
-    bundle_root = getattr(sys, "_MEIPASS", None)
-    if bundle_root:
-        return Path(bundle_root) / "mcp" / name
-    return Path(__file__).resolve().parent / name
+    base = Path(__file__).resolve().parent
+    bundle = getattr(sys, "_MEIPASS", None)
+    candidates = []
+    if bundle:
+        # --add-data "...;." 会把资源放到 _MEIPASS 根；兼容旧布局再加 mcp/ 回退
+        candidates.append(Path(bundle) / name)
+        candidates.append(Path(bundle) / "mcp" / name)
+    candidates.append(base / name)
+    for c in candidates:
+        if c.exists():
+            return c
+    return candidates[0] if candidates else (base / name)
 
 
 def _command_path(command):
