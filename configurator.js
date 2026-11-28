@@ -46,6 +46,25 @@
     catch (e) { try { window.open(url, "_blank"); } catch (e2) {} }
   }
 
+  async function checkUpdate() {
+    try {
+      const r = await api().check_update();
+      if (!r || !r.ok) { await nAlert((r && r.msg) || "检查更新失败", "检查更新"); return; }
+      if (r.is_newer) {
+        const go = await nConfirm(`当前 v${r.current}，发现新版本 v${r.latest}，是否前往查看？`, "检查更新");
+        if (go) openUrl(r.latest_url || "https://github.com/yc-2018/opensearch-log-mcp/releases/latest");
+      } else {
+        await nAlert(`已是最新版本（v${r.current}）`, "检查更新");
+      }
+    } catch (e) { await nAlert(String(e), "检查更新"); }
+  }
+
+  function loadVersion() {
+    try {
+      api().get_version().then((v) => { if (v && v.version) $("#appVersion").textContent = "v" + v.version; }).catch(() => {});
+    } catch (e) {}
+  }
+
   // ---------- data sources (multi) ----------
   function newSource(name) {
     return { name: name || ("项目" + (cfgSources.length + 1)), url: "http://localhost:5601", user: "",
@@ -259,7 +278,7 @@
     $("#testConn").addEventListener("click", testConn);
     $("#srcAdd").addEventListener("click", addSource);
     $("#srcDel").addEventListener("click", delSource);
-    $("#linkUpdate").addEventListener("click", (event) => { event.preventDefault(); openUrl("https://github.com/yc-2018/opensearch-log-mcp/releases/latest"); });
+    $("#linkUpdate").addEventListener("click", (event) => { event.preventDefault(); checkUpdate(); });
     $("#linkFeedback").addEventListener("click", (event) => { event.preventDefault(); openUrl("https://github.com/yc-2018/opensearch-log-mcp/issues/new"); });
     $("#srcEnabled").addEventListener("change", () => { commitForm(); renderTabs(); });
     $("#srcDefault").addEventListener("change", () => {
@@ -270,6 +289,7 @@
       renderTabs();
     });
     loadConfig();
+    loadVersion();
     scan();
   }
 

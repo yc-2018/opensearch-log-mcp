@@ -62,6 +62,7 @@ def _read_sources():
     return {"default_source": data.get("default_source"), "sources": sources}
 MCP_NAME = "oslogs"
 BUNDLE_NAME = "@local/opensearch-log-mcp"
+APP_VERSION = "0.2.2"
 UNBLOCK_EXTENSIONS = {".dll", ".exe", ".pyd"}
 
 try:  # reuse OSBClient / load_config from server.py (same directory)
@@ -682,6 +683,31 @@ class ConfiguratorApi:
             return {"ok": True}
         except Exception as exc:
             return {"ok": False, "msg": str(exc)}
+
+    def get_version(self):
+        return {"version": APP_VERSION, "repo": "yc-2018/opensearch-log-mcp"}
+
+    def check_update(self):
+        """读取 GitHub 最新 release 的 tag 与内置版本比较。"""
+        def tup(v):
+            parts = []
+            for p in str(v).split("."):
+                num = "".join(ch for ch in p if ch.isdigit())
+                parts.append(int(num) if num else 0)
+            while len(parts) < 3:
+                parts.append(0)
+            return tuple(parts[:3])
+        try:
+            api_url = "https://api.github.com/repos/yc-2018/opensearch-log-mcp/releases/latest"
+            req = urllib.request.Request(api_url, headers={"Accept": "application/vnd.github+json", "User-Agent": "oslogs-config"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                data = json.loads(r.read().decode("utf-8", "replace"))
+            latest = str(data.get("tag_name") or "").lstrip("vV")
+            url = data.get("html_url") or "https://github.com/yc-2018/opensearch-log-mcp/releases/latest"
+            return {"ok": True, "current": APP_VERSION, "latest": latest,
+                    "latest_url": url, "is_newer": tup(latest) > tup(APP_VERSION)}
+        except Exception as exc:
+            return {"ok": False, "current": APP_VERSION, "msg": "检查更新失败: %s" % exc}
 
     def get_config(self):
         try:

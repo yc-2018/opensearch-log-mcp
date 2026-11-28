@@ -28,6 +28,7 @@
 .footer-links { display: flex; gap: 18px; }
 .footer-links a { color: var(--accent); text-decoration: none; cursor: pointer; }
 .footer-links a:hover { text-decoration: underline; }
+.footer-ver { color: var(--muted); margin-left: 8px; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -86,7 +87,7 @@
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
 
   <footer class="footer">
-    <span>OpenSearch 日志 MCP</span>
+    <span>OpenSearch 日志 MCP <span id="appVersion" class="footer-ver"></span></span>
     <span class="footer-links">
       <a id="linkUpdate" href="https://github.com/yc-2018/opensearch-log-mcp/releases/latest">检查更新</a>
       <a id="linkFeedback" href="https://github.com/yc-2018/opensearch-log-mcp/issues/new">问题反馈</a>
