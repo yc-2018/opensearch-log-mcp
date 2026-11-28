@@ -47,8 +47,26 @@ MAX_MESSAGE_MAX = 50000  # absolute cap; message_max=0 => this cap
 # --------------------------------------------------------------------------- #
 # config
 # --------------------------------------------------------------------------- #
+def _norm_source(raw, hint):
+    s = dict(DEFAULTS)
+    if isinstance(raw, dict):
+        for k in DEFAULTS:
+            if k in raw and raw[k] is not None:
+                s[k] = raw[k]
+    s["name"] = (raw.get("name") if isinstance(raw, dict) else None) or hint
+    s["enabled"] = bool(raw.get("enabled", True)) if isinstance(raw, dict) else True
+    s["url"] = str(s.get("url") or DEFAULTS["url"]).rstrip("/")
+    try:
+        s["timeout"] = int(s.get("timeout") or 30)
+    except Exception:
+        s["timeout"] = 30
+    s["verify_tls"] = bool(s.get("verify_tls", True))
+    return s
+
+
 def load_config():
-    cfg = dict(DEFAULTS)
+    """返回 {default_source, sources:[...]}；兼容旧的单源扁平配置与环境变量覆盖。"""
+    data = {}
     path = os.environ.get("OSB_CONFIG")
     if not path:
         if getattr(sys, "frozen", False):
@@ -59,31 +77,82 @@ def load_config():
     if os.path.isfile(path):
         try:
             with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            for k in ("url", "user", "password", "index", "default_window", "timeout", "verify_tls"):
-                if k in data and data[k] is not None:
-                    cfg[k] = data[k]
+                data = json.load(f) or {}
         except Exception as e:  # noqa
             log_err("warn: failed to read config file %s: %s" % (path, e))
-    # env overrides
+    sources = []
+    raw_sources = data.get("sources")
+    if isinstance(raw_sources, list) and raw_sources:
+        for i, raw in enumerate(raw_sources):
+            sources.append(_norm_source(raw, "source%d" % (i + 1)))
+    else:
+        flat = {k: data[k] for k in DEFAULTS if k in data}
+        sources.append(_norm_source(flat, data.get("name") or "default"))
+    default_source = data.get("default_source")
+    # 环境变量覆盖（作用到默认源，便于无配置文件或临时覆盖）
+    tgt = None
+    if default_source:
+        for s in sources:
+            if s["name"].lower() == str(default_source).lower():
+                tgt = s
+                break
+    if tgt is None:
+        tgt = sources[0]
     if os.environ.get("OSB_URL"):
-        cfg["url"] = os.environ["OSB_URL"]
+        tgt["url"] = os.environ["OSB_URL"].rstrip("/")
     u = os.environ.get("OSB_USER") or os.environ.get("OSB_USERNAME")
     if u:
-        cfg["user"] = u
+        tgt["user"] = u
     p = os.environ.get("OSB_PASS") or os.environ.get("OSB_PASSWORD")
     if p:
-        cfg["password"] = p
+        tgt["password"] = p
     if os.environ.get("OSB_INDEX"):
-        cfg["index"] = os.environ["OSB_INDEX"]
+        tgt["index"] = os.environ["OSB_INDEX"]
     if os.environ.get("OSB_DEFAULT_WINDOW"):
-        cfg["default_window"] = os.environ["OSB_DEFAULT_WINDOW"]
+        tgt["default_window"] = os.environ["OSB_DEFAULT_WINDOW"]
     if os.environ.get("OSB_TIMEOUT"):
-        cfg["timeout"] = int(os.environ["OSB_TIMEOUT"])
+        try:
+            tgt["timeout"] = int(os.environ["OSB_TIMEOUT"])
+        except Exception:
+            pass
     if os.environ.get("OSB_VERIFY_TLS"):
-        cfg["verify_tls"] = os.environ["OSB_VERIFY_TLS"].lower() not in ("0", "false", "no", "off")
-    cfg["url"] = cfg["url"].rstrip("/")
-    return cfg
+        tgt["verify_tls"] = os.environ["OSB_VERIFY_TLS"].lower() not in ("0", "false", "no", "off")
+    return {"default_source": default_source, "sources": sources}
+
+
+def enabled_sources(cfg):
+    return [s for s in cfg.get("sources", []) if s.get("enabled", True)]
+
+
+def get_source(cfg, name=None):
+    en = enabled_sources(cfg)
+    if name:
+        for s in en:
+            if s["name"].lower() == str(name).strip().lower():
+                return s
+        names = ", ".join(s["name"] for s in en) or "(无)"
+        raise ValueError("未找到启用的数据源 '%s'；可选：%s" % (name, names))
+    ds = cfg.get("default_source")
+    if ds:
+        for s in en:
+            if s["name"].lower() == str(ds).strip().lower():
+                return s
+    if len(en) == 1:
+        return en[0]
+    if not en:
+        raise ValueError("没有启用的数据源，请在配置中心启用至少一个。")
+    names = ", ".join(s["name"] for s in en)
+    raise ValueError("存在多个启用的数据源，请用 source 参数指定；可选：%s" % names)
+
+
+def list_sources(cfg):
+    en = enabled_sources(cfg)
+    ds = cfg.get("default_source")
+    out = []
+    for s in en:
+        out.append({"name": s["name"], "index": s.get("index"), "url": s.get("url"),
+                    "default": bool(ds and s["name"].lower() == str(ds).strip().lower())})
+    return {"default_source": ds, "sources": out}
 
 
 # --------------------------------------------------------------------------- #
@@ -475,30 +544,58 @@ TOOLS = [
 ]
 
 
-def dispatch(client, cfg, name, args):
+# 为所有工具追加可选 source 参数，并追加 list_sources
+_SOURCE_SCHEMA = {"type": "string", "description": "数据源(项目)名称；不填用默认源；不确定时先调用 list_sources，或询问用户"}
+for _t in TOOLS:
+    _t.setdefault("inputSchema", {}).setdefault("properties", {})["source"] = _SOURCE_SCHEMA
+TOOLS.append({
+    "name": "list_sources",
+    "description": "列出已启用的数据源(项目)以及默认源；多源时用它确定 source 参数。",
+    "inputSchema": {"type": "object", "properties": {}, "required": []},
+})
+
+
+class ClientCache:
+    def __init__(self):
+        self._c = {}
+
+    def get(self, src):
+        key = (src.get("url"), src.get("user"))
+        c = self._c.get(key)
+        if c is None:
+            c = OSBClient(src)
+            self._c[key] = c
+        return c
+
+
+def dispatch(clients, cfg, name, args):
     args = args or {}
+    if name == "list_sources":
+        return list_sources(cfg)
+    src = get_source(cfg, args.get("source"))
+    client = clients.get(src)
     if name == "search_logs":
-        args.setdefault("from", _default_from(cfg))
-        return run_search(client, cfg, q_search_logs(args), args)
+        args.setdefault("from", _default_from(src))
+        return run_search(client, src, q_search_logs(args), args)
     if name == "by_request_id":
         args.setdefault("from", "now-24h")
         args.setdefault("sort", "asc")
         args.setdefault("message_max", DEFAULT_MESSAGE_MAX)
-        return run_search(client, cfg, q_by_request_id(args), args)
+        return run_search(client, src, q_by_request_id(args), args)
     if name == "by_bill_no":
         args.setdefault("from", "now-72h")
         args.setdefault("sort", "asc")
-        return run_search(client, cfg, q_by_bill_no(args), args)
+        return run_search(client, src, q_by_bill_no(args), args)
     if name == "by_product_bin":
         args.setdefault("from", "now-24h")
         args.setdefault("message_max", DEFAULT_MESSAGE_MAX)
-        return run_search(client, cfg, q_by_product_bin(args), args)
+        return run_search(client, src, q_by_product_bin(args), args)
     if name == "recent_errors":
-        args.setdefault("from", _default_from(cfg))
-        return run_search(client, cfg, q_recent_errors(args), args)
+        args.setdefault("from", _default_from(src))
+        return run_search(client, src, q_recent_errors(args), args)
     if name == "http_5xx_summary":
-        args.setdefault("from", _default_from(cfg))
-        return run_http5xx_summary(client, cfg, args)
+        args.setdefault("from", _default_from(src))
+        return run_http5xx_summary(client, src, args)
     raise ValueError("unknown tool: %s" % name)
 
 
@@ -527,7 +624,7 @@ def send_error(mid, code, message):
     send({"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}})
 
 
-def handle(msg, client, cfg):
+def handle(msg, clients, cfg):
     method = msg.get("method")
     mid = msg.get("id")
     params = msg.get("params") or {}
@@ -557,7 +654,7 @@ def handle(msg, client, cfg):
         name = params.get("name")
         arguments = params.get("arguments") or {}
         try:
-            data = dispatch(client, cfg, name, arguments)
+            data = dispatch(clients, cfg, name, arguments)
             send_result(mid, {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}], "isError": False})
         except Exception as e:  # noqa
             log_err("tool error %s: %s" % (name, e))
@@ -582,8 +679,13 @@ def serve():
     except Exception:
         pass
     cfg = load_config()
-    client = OSBClient(cfg)
-    log_err("ready (url=%s, index=%s)" % (cfg["url"], cfg["index"]))
+    clients = ClientCache()
+    try:
+        _ds = get_source(cfg, None)
+        log_err("ready (default_source=%s url=%s index=%s, enabled_sources=%d)" % (
+            _ds["name"], _ds["url"], _ds["index"], len(enabled_sources(cfg))))
+    except Exception as e:  # noqa
+        log_err("ready, but source not fully configured: %s" % e)
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -594,7 +696,7 @@ def serve():
             log_err("bad json: %s" % e)
             continue
         try:
-            handle(msg, client, cfg)
+            handle(msg, clients, cfg)
         except Exception as e:  # noqa
             log_err("handler error: %s" % e)
             if "id" in msg:
@@ -606,9 +708,10 @@ def serve():
 # --------------------------------------------------------------------------- #
 def selftest():
     cfg = load_config()
-    client = OSBClient(cfg)
-    log_err("selftest: url=%s index=%s user=%s" % (cfg["url"], cfg["index"], cfg["user"] or "<empty>"))
-    res = run_search(client, cfg, {"query_string": {"query": "28020297", "analyze_wildcard": True}},
+    src = get_source(cfg, None)
+    client = OSBClient(src)
+    log_err("selftest: source=%s url=%s index=%s user=%s" % (src["name"], src["url"], src["index"], src["user"] or "<empty>"))
+    res = run_search(client, src, {"query_string": {"query": "28020297", "analyze_wildcard": True}},
                      {"from": "now-6h", "size": 2, "sort": "desc"})
     sys.stdout.write(json.dumps({"ok": True, "sample": res}, ensure_ascii=False, indent=1) + "\n")
     return 0

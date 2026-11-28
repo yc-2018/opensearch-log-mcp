@@ -21,16 +21,21 @@ server\oslogs-mcp.exe     # MCP 服务器，客户端自动拉起
 ```
 > 没有 Python：直接用发行包 exe 即可。`.venv/`、`config.local.json` 已在 `.gitignore`。
 
-## 配置（config.local.json）
-| key | 说明 | 默认 |
-|---|---|---|
-| `url` | Dashboards 地址 | `http://localhost:5601` |
-| `user` / `password` | 账号/口令（建议只读账号） | — |
-| `index` | 索引 pattern | `ucien-wms-server-prod2-*` |
-| `default_window` | 默认时间窗 | `3h` |
-| `timeout` / `verify_tls` | 超时秒 / https 校验 | `30` / `true` |
-
-优先级：环境变量（`OSB_URL/OSB_USER/OSB_PASS/OSB_INDEX/OSB_CONFIG/OSB_DEFAULT_WINDOW`）> `OSB_CONFIG` 指向文件 > 默认（exe 同级 `config.local.json`）。口令泄露请及时轮换。
+## 配置（config.local.json，多数据源）
+```json
+{
+  "default_source": "彩华-生产",
+  "sources": [
+    {"name":"彩华-生产","url":"http://host:5601","user":"readonly","password":"***","index":"ucien-wms-server-prod2-*","default_window":"3h","enabled":true},
+    {"name":"X项目-生产","url":"http://host2:5601","user":"readonly","password":"***","index":"x-*","enabled":false}
+  ]
+}
+```
+- `sources[]` 每项：`name / url / user / password / index / default_window / enabled`。
+- `default_source`：未指定 `source` 时使用；所有工具都可带可选 `source`（数据源名称）；另有 `list_sources` 列出“已启用”的源。
+- 多源且未指定 `source`、又无默认源时，工具返回“请指定 source（可选…）”，AI 会据此询问用户。
+- 旧单源扁平配置（仅 `url/user/...`）自动兼容为名为 `default` 的源。
+- 优先级：环境变量（作用到默认源）> 文件 > 默认。`config.local.json` 已 gitignore，口令泄露请轮换。
 
 ## 工具
 | 工具 | 用途 |
@@ -41,8 +46,9 @@ server\oslogs-mcp.exe     # MCP 服务器，客户端自动拉起
 | `by_product_bin` | 按商品码+货位码（看库存类型/数量不匹配） |
 | `recent_errors` | 最近 ERROR/WARN/500（`min_level`/`only_http_5xx` 降噪） |
 | `http_5xx_summary` | 汇总 500：总数 / Top URL |
+| `list_sources` | 列出已启用数据源(项目)与默认源；多源时用于确定 `source` |
 
-> 时间参数 `from`/`to` 支持：`now`、`now-3h`、`now-24h`、**`today`**、**`yesterday`**、**`YYYY-MM-DD`（按本地时区整天）**、ISO8601。默认窗口由配置 `default_window` 决定，可被单次调用覆盖。
+> 所有工具支持可选 `source`（数据源名称）；不填用默认源。时间参数 `from`/`to` 支持：`now`、`now-3h`、`now-24h`、**`today`**、**`yesterday`**、**`YYYY-MM-DD`（按本地时区整天）**、ISO8601。默认窗口由 `default_window` 决定，可被单次调用覆盖。
 
 ## 其它客户端（通用 mcpServers）
 ```json

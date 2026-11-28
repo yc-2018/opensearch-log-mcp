@@ -7,15 +7,23 @@
 <link rel="stylesheet" href="configurator.css">
 <style>
 .config-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; margin-bottom: 16px; }
-.config-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 18px; margin-top: 14px; }
+.config-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 18px; margin-top: 12px; }
 .field { display: grid; gap: 5px; }
 .field label { color: #3c4b60; font-size: 12px; font-weight: 600; }
 .field input { height: 34px; border: 1px solid var(--line); border-radius: 6px; padding: 0 10px; color: var(--text); outline: none; }
 .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(37,99,235,.12); }
-.config-actions { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.config-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
 #cfgState { color: var(--muted); font-size: 12px; }
 #cfgState.ok { color: var(--success); }
 #cfgState.err { color: #b42318; }
+.src-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
+.src-tab { border: 1px solid var(--line); background: #f8fafc; color: #33415a; border-radius: 16px; padding: 4px 12px; cursor: pointer; font-size: 12px; }
+.src-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.src-tab.off { opacity: .55; }
+.src-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.src-toolbar .button { min-height: 30px; font-size: 12px; }
+.src-flags { display: flex; gap: 16px; font-size: 12px; color: #3c4b60; margin-left: 6px; }
+.src-flags label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -23,17 +31,27 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark">OS</div>
-      <div><h1>OpenSearch 日志 MCP 配置中心</h1><p>配置连接并接入本机 AI agent</p></div>
+      <div><h1>OpenSearch 日志 MCP 配置中心</h1><p>配置多个项目的数据源并接入本机 AI agent</p></div>
     </div>
     <button id="refresh" class="button button-ghost" type="button" title="重新检查 agent">↻ <span>重新检查</span></button>
   </header>
 
   <section class="config-panel">
     <div class="section-heading">
-      <div><h2>连接配置</h2><p>写入同目录 config.local.json，server.py 启动时自动读取；建议使用只读账号。</p></div>
+      <div><h2>数据源（项目）</h2><p>每个项目一个数据源；勾“启用”才会提供给 AI；“设为默认”的在未指定时使用。多源时 AI 会按需选择或询问你。</p></div>
       <span id="cfgState" class="scan-state">读取中…</span>
     </div>
+    <div id="srcTabs" class="src-tabs"></div>
+    <div class="src-toolbar">
+      <button id="srcAdd" class="button button-ghost" type="button">+ 新建数据源</button>
+      <button id="srcDel" class="button button-danger" type="button">删除当前</button>
+      <span class="src-flags">
+        <label><input type="checkbox" id="srcEnabled"> 启用（提供给 AI）</label>
+        <label><input type="checkbox" id="srcDefault"> 设为默认</label>
+      </span>
+    </div>
     <div class="config-grid">
+      <div class="field"><label for="srcName">名称</label><input id="srcName" type="text" placeholder="如 彩华-生产" autocomplete="off"></div>
       <div class="field"><label for="cfgUrl">Dashboards 地址</label><input id="cfgUrl" type="text" placeholder="http://localhost:5601" autocomplete="off"></div>
       <div class="field"><label for="cfgIndex">索引 pattern</label><input id="cfgIndex" type="text" placeholder="ucien-wms-server-prod2-*" autocomplete="off"></div>
       <div class="field"><label for="cfgUser">账号</label><input id="cfgUser" type="text" autocomplete="off"></div>
@@ -41,8 +59,8 @@
       <div class="field"><label for="cfgWindow">默认时间窗</label><input id="cfgWindow" type="text" placeholder="3h" autocomplete="off"></div>
     </div>
     <div class="config-actions">
-      <button id="saveConfig" class="button button-primary" type="button">保存配置</button>
-      <button id="testConn" class="button button-secondary" type="button">测试连接</button>
+      <button id="saveConfig" class="button button-primary" type="button">保存全部</button>
+      <button id="testConn" class="button button-secondary" type="button">测试当前源</button>
     </div>
   </section>
 

@@ -1,9 +1,23 @@
 {
-  "url": "http://localhost:5601",
-  "user": "REPLACE_WITH_READONLY_USER",
-  "password": "REPLACE_WITH_PASSWORD",
-  "index": "ucien-wms-server-prod2-*",
-  "default_window": "3h",
-  "timeout": 30,
-  "verify_tls": true
+  "default_source": "彩华-生产",
+  "sources": [
+    {
+      "name": "彩华-生产",
+      "url": "http://localhost:5601",
+      "user": "REPLACE_READONLY_USER",
+      "password": "REPLACE_PASSWORD",
+      "index": "ucien-wms-server-prod2-*",
+      "default_window": "3h",
+      "enabled": true
+    },
+    {
+      "name": "示例-测试",
+      "url": "http://localhost:5601",
+      "user": "REPLACE_READONLY_USER",
+      "password": "REPLACE_PASSWORD",
+      "index": "ucien-wms-server-prod2-*",
+      "default_window": "3h",
+      "enabled": false
+    }
+  ]
 }

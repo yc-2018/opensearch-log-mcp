@@ -28,6 +28,38 @@ SERVER_EXE = SERVER_DIR / "oslogs-mcp.exe"
 # 服务器读取“与 server 可执行文件同级”的 config.local.json：
 # 打包布局 -> <root>\server\config.local.json；源码布局 -> 项目根的 config.local.json
 CONFIG_FILE = (SERVER_DIR if SERVER_DIR.is_dir() else APP_DIR) / "config.local.json"
+
+
+def _new_source(name="default"):
+    return {"name": name, "url": "http://localhost:5601", "user": "", "password": "",
+            "index": "ucien-wms-server-prod2-*", "default_window": "3h", "enabled": True}
+
+
+def _read_sources():
+    data = {}
+    if CONFIG_FILE.is_file():
+        try:
+            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig")) or {}
+        except Exception:
+            data = {}
+    raw = data.get("sources")
+    sources = []
+    if isinstance(raw, list) and raw:
+        for i, s in enumerate(raw):
+            d = _new_source((s.get("name") if isinstance(s, dict) else None) or ("source%d" % (i + 1)))
+            if isinstance(s, dict):
+                for k in ("url", "user", "password", "index", "default_window"):
+                    if k in s and s[k] is not None:
+                        d[k] = s[k]
+                d["enabled"] = bool(s.get("enabled", True))
+            sources.append(d)
+    else:
+        d = _new_source(data.get("name") or "default")
+        for k in ("url", "user", "password", "index", "default_window"):
+            if k in data and data[k] is not None:
+                d[k] = data[k]
+        sources = [d]
+    return {"default_source": data.get("default_source"), "sources": sources}
 MCP_NAME = "oslogs"
 BUNDLE_NAME = "@local/opensearch-log-mcp"
 UNBLOCK_EXTENSIONS = {".dll", ".exe", ".pyd"}
@@ -640,25 +672,33 @@ class ConfiguratorApi:
         return self._mb(message, title, 0x00000004 | 0x00000020) == 6
 
     def get_config(self):
-        cfg = {"url": "http://localhost:5601", "user": "", "password": "",
-               "index": "ucien-wms-server-prod2-*", "default_window": "3h",
-               "timeout": 30, "verify_tls": True}
-        if CONFIG_FILE.is_file():
-            try:
-                data = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
-                if isinstance(data, dict):
-                    cfg.update(data)
-            except Exception as exc:
-                return {"ok": False, "msg": "读取配置失败: %s" % exc}
+        try:
+            cfg = _read_sources()
+        except Exception as exc:
+            return {"ok": False, "msg": "读取配置失败: %s" % exc}
         return {"ok": True, "config": cfg, "path": str(CONFIG_FILE)}
 
     def save_config(self, config):
         try:
-            cfg = dict(config or {})
-            cfg.setdefault("url", "http://localhost:5601")
-            cfg.setdefault("index", "ucien-wms-server-prod2-*")
-            cfg.setdefault("default_window", "3h")
-            CONFIG_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            config = config or {}
+            sources = config.get("sources")
+            if not isinstance(sources, list) or not sources:
+                # 兼容旧的扁平单源入参
+                d = _new_source(config.get("name") or "default")
+                for k in ("url", "user", "password", "index", "default_window"):
+                    if k in config and config[k] is not None:
+                        d[k] = config[k]
+                sources = [d]
+            clean = []
+            for i, s in enumerate(sources):
+                d = _new_source(s.get("name") or ("source%d" % (i + 1)))
+                for k in ("url", "user", "password", "index", "default_window"):
+                    if k in s and s[k] is not None:
+                        d[k] = s[k]
+                d["enabled"] = bool(s.get("enabled", True))
+                clean.append(d)
+            out = {"default_source": config.get("default_source"), "sources": clean}
+            CONFIG_FILE.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         except Exception as exc:
             return {"ok": False, "msg": "保存失败: %s" % exc}
         return {"ok": True, "msg": "已保存到 %s" % CONFIG_FILE, "path": str(CONFIG_FILE)}

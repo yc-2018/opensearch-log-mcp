@@ -4,6 +4,11 @@
   let state = null;
   let initialized = false;
 
+  // 多源配置状态
+  let cfgSources = [];
+  let cfgDefault = null;     // 默认源名称
+  let activeIdx = 0;
+
   function api() {
     if (!window.pywebview || !window.pywebview.api) throw new Error("MCP 配置窗口尚未准备好");
     return window.pywebview.api;
@@ -36,43 +41,120 @@
     catch (e) { return window.confirm(message); }
   }
 
-  // ---------- connection config ----------
+  // ---------- data sources (multi) ----------
+  function newSource(name) {
+    return { name: name || ("项目" + (cfgSources.length + 1)), url: "http://localhost:5601", user: "",
+             password: "", index: "ucien-wms-server-prod2-*", default_window: "3h", enabled: true };
+  }
+
+  function isDefault(s) {
+    return !!(cfgDefault && s && s.name && cfgDefault.toLowerCase() === s.name.toLowerCase());
+  }
+
+  function renderTabs() {
+    const box = $("#srcTabs");
+    box.innerHTML = "";
+    cfgSources.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "src-tab" + (i === activeIdx ? " active" : "") + (s.enabled === false ? " off" : "");
+      b.textContent = (s.name || ("源" + (i + 1))) + (isDefault(s) ? " ★" : "") + (s.enabled === false ? "（停用）" : "");
+      b.addEventListener("click", () => selectSource(i));
+      box.appendChild(b);
+    });
+  }
+
+  function fillForm() {
+    const s = cfgSources[activeIdx] || newSource();
+    $("#srcName").value = s.name || "";
+    $("#cfgUrl").value = s.url || "";
+    $("#cfgIndex").value = s.index || "";
+    $("#cfgUser").value = s.user || "";
+    $("#cfgPass").value = s.password || "";
+    $("#cfgWindow").value = s.default_window || "3h";
+    $("#srcEnabled").checked = s.enabled !== false;
+    $("#srcDefault").checked = isDefault(s);
+    $("#srcDel").disabled = cfgSources.length <= 1;
+    renderTabs();
+  }
+
+  function commitForm() {
+    const s = cfgSources[activeIdx];
+    if (!s) return;
+    const oldName = s.name;
+    s.name = $("#srcName").value.trim() || s.name || ("源" + (activeIdx + 1));
+    s.url = $("#cfgUrl").value.trim();
+    s.index = $("#cfgIndex").value.trim();
+    s.user = $("#cfgUser").value.trim();
+    s.password = $("#cfgPass").value;
+    s.default_window = $("#cfgWindow").value.trim() || "3h";
+    s.enabled = $("#srcEnabled").checked;
+    if (cfgDefault && oldName && cfgDefault.toLowerCase() === oldName.toLowerCase()) cfgDefault = s.name;
+  }
+
+  function selectSource(i) {
+    commitForm();
+    activeIdx = i;
+    fillForm();
+  }
+
   async function loadConfig() {
     try {
       const res = await api().get_config();
       if (!res || !res.ok) { cfgState(res && res.msg || "读取配置失败", "err"); return; }
       const c = res.config || {};
-      $("#cfgUrl").value = c.url || "";
-      $("#cfgIndex").value = c.index || "";
-      $("#cfgUser").value = c.user || "";
-      $("#cfgPass").value = c.password || "";
-      $("#cfgWindow").value = c.default_window || "3h";
-      cfgState("配置已加载：" + (res.path || ""), "ok");
+      cfgSources = (c.sources && c.sources.length) ? c.sources : [newSource("default")];
+      cfgDefault = c.default_source || null;
+      activeIdx = 0;
+      if (cfgDefault) {
+        const di = cfgSources.findIndex((s) => s.name && s.name.toLowerCase() === cfgDefault.toLowerCase());
+        if (di >= 0) activeIdx = di;
+      }
+      fillForm();
+      cfgState("已加载 " + cfgSources.length + " 个数据源：" + (res.path || ""), "ok");
     } catch (error) { cfgState(String(error), "err"); }
   }
 
-  function currentConfig() {
-    return {
-      url: $("#cfgUrl").value.trim(),
-      index: $("#cfgIndex").value.trim(),
-      user: $("#cfgUser").value.trim(),
-      password: $("#cfgPass").value,
-      default_window: $("#cfgWindow").value.trim() || "3h",
-    };
+  function addSource() {
+    commitForm();
+    cfgSources.push(newSource());
+    activeIdx = cfgSources.length - 1;
+    if (!cfgDefault && cfgSources.length === 1) cfgDefault = cfgSources[0].name;
+    fillForm();
+  }
+
+  function delSource() {
+    if (cfgSources.length <= 1) { nAlert("至少保留一个数据源", "提示"); return; }
+    commitForm();
+    const removed = cfgSources[activeIdx];
+    cfgSources.splice(activeIdx, 1);
+    if (cfgDefault && removed && removed.name && cfgDefault.toLowerCase() === removed.name.toLowerCase()) cfgDefault = null;
+    activeIdx = Math.max(0, activeIdx - 1);
+    fillForm();
   }
 
   async function saveConfig() {
+    commitForm();
+    const payload = {
+      default_source: cfgDefault,
+      sources: cfgSources.map((s) => ({
+        name: s.name, url: s.url, index: s.index, user: s.user,
+        password: s.password, default_window: s.default_window, enabled: s.enabled !== false,
+      })),
+    };
     try {
-      const res = await api().save_config(currentConfig());
+      const res = await api().save_config(payload);
       cfgState(res && res.msg || (res && res.ok ? "已保存" : "保存失败"), res && res.ok ? "ok" : "err");
+      if (!res || !res.ok) await nAlert((res && res.msg) || "保存失败", "保存");
     } catch (error) { cfgState(String(error), "err"); }
   }
 
   async function testConn() {
-    const c = currentConfig();
+    commitForm();
+    const s = cfgSources[activeIdx];
     cfgState("测试中…");
     try {
-      const res = await api().test_connection(c.url, c.user, c.password, c.index, c.default_window);
+      const res = await api().test_connection(s.url, s.user, s.password, s.index, s.default_window);
       cfgState(res && res.msg || (res && res.ok ? "连接成功" : "连接失败"), res && res.ok ? "ok" : "err");
     } catch (error) { cfgState(String(error), "err"); }
   }
@@ -170,6 +252,16 @@
     $("#projectPath").addEventListener("keydown", (event) => { if (event.key === "Enter") scan(); });
     $("#saveConfig").addEventListener("click", saveConfig);
     $("#testConn").addEventListener("click", testConn);
+    $("#srcAdd").addEventListener("click", addSource);
+    $("#srcDel").addEventListener("click", delSource);
+    $("#srcEnabled").addEventListener("change", () => { commitForm(); renderTabs(); });
+    $("#srcDefault").addEventListener("change", () => {
+      commitForm();
+      const s = cfgSources[activeIdx];
+      if ($("#srcDefault").checked) cfgDefault = s.name;
+      else if (isDefault(s)) cfgDefault = null;
+      renderTabs();
+    });
     loadConfig();
     scan();
   }
