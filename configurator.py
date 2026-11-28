@@ -671,6 +671,18 @@ class ConfiguratorApi:
         """原生 Windows 确认弹窗（MB_YESNO | MB_ICONQUESTION），返回是否点“是”。"""
         return self._mb(message, title, 0x00000004 | 0x00000020) == 6
 
+    def open_url(self, url):
+        """用系统默认浏览器打开（仅允许 github.com）。"""
+        try:
+            u = str(url or "").strip()
+            if not u.startswith("https://github.com/"):
+                return {"ok": False, "msg": "仅允许打开 GitHub 链接"}
+            import webbrowser
+            webbrowser.open(u)
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "msg": str(exc)}
+
     def get_config(self):
         try:
             cfg = _read_sources()

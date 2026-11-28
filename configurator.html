@@ -24,6 +24,10 @@
 .src-toolbar .button { min-height: 30px; font-size: 12px; }
 .src-flags { display: flex; gap: 16px; font-size: 12px; color: #3c4b60; margin-left: 6px; }
 .src-flags label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.footer { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.footer-links { display: flex; gap: 18px; }
+.footer-links a { color: var(--accent); text-decoration: none; cursor: pointer; }
+.footer-links a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -80,6 +84,14 @@
   </section>
 
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+  <footer class="footer">
+    <span>OpenSearch 日志 MCP</span>
+    <span class="footer-links">
+      <a id="linkUpdate" href="https://github.com/yc-2018/opensearch-log-mcp/releases/latest">检查更新</a>
+      <a id="linkFeedback" href="https://github.com/yc-2018/opensearch-log-mcp/issues/new">问题反馈</a>
+    </span>
+  </footer>
 </main>
 <script src="configurator.js"></script>
 </body>

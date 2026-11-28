@@ -41,6 +41,11 @@
     catch (e) { return window.confirm(message); }
   }
 
+  async function openUrl(url) {
+    try { await api().open_url(url); }
+    catch (e) { try { window.open(url, "_blank"); } catch (e2) {} }
+  }
+
   // ---------- data sources (multi) ----------
   function newSource(name) {
     return { name: name || ("项目" + (cfgSources.length + 1)), url: "http://localhost:5601", user: "",
@@ -254,6 +259,8 @@
     $("#testConn").addEventListener("click", testConn);
     $("#srcAdd").addEventListener("click", addSource);
     $("#srcDel").addEventListener("click", delSource);
+    $("#linkUpdate").addEventListener("click", (event) => { event.preventDefault(); openUrl("https://github.com/yc-2018/opensearch-log-mcp/releases/latest"); });
+    $("#linkFeedback").addEventListener("click", (event) => { event.preventDefault(); openUrl("https://github.com/yc-2018/opensearch-log-mcp/issues/new"); });
     $("#srcEnabled").addEventListener("change", () => { commitForm(); renderTabs(); });
     $("#srcDefault").addEventListener("change", () => {
       commitForm();
