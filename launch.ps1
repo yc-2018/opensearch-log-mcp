@@ -8,6 +8,11 @@ foreach ($n in @('pythonw', 'python')) {
     $c = Get-Command $n -ErrorAction SilentlyContinue
     if ($c) { $cands.Add($c.Source) }
 }
+# Optional local override (gitignored): launch.local.ps1 may set $ExtraPythons = @('...\python.exe', ...)
+$ExtraPythons = @()
+$localOverride = Join-Path $dir 'launch.local.ps1'
+if (Test-Path $localOverride) { . $localOverride }
+if ($ExtraPythons) { foreach ($e in $ExtraPythons) { if ($e) { $cands.Add($e) } } }
 $chosen = $null
 foreach ($c in $cands) {
     if ($c -and (Test-Path $c)) {

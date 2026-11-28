@@ -8,6 +8,7 @@ __pycache__/
 *.log
 _selftest_out.txt
 _gui_*.txt
+launch.local.ps1
 build/
 dist/
 *.spec
