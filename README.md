@@ -13,6 +13,11 @@ server\oslogs-mcp.exe     # MCP 服务器，客户端自动拉起
 1. 双击 `配置中心.exe`，填 地址/账号/口令/索引/默认时间窗 → 保存（自动写入 `server\config.local.json`）。
 2. 在配置中心选客户端（Cursor / Claude 等）点“安装”，MCP 指向 `server\oslogs-mcp.exe`。
 
+## 安装 / 升级（推荐）
+- 首次双击 `配置中心.exe`：自动安装到固定目录 `%LOCALAPPDATA%\opensearch-log-mcp` 并从那里启动；配置与客户端都指向该固定目录，**不受解压文件夹名不同影响**。
+- 升级：解压新版本、双击其中的 `配置中心.exe` 即可——版本不同则自动覆盖安装（保留 `config.local.json`）再启动，版本相同直接启动。
+- 客户端 MCP 指向固定目录的 `%LOCALAPPDATA%\opensearch-log-mcp\server\oslogs-mcp.exe`，无需 Python。
+
 ## 从源码
 ```
 初始化环境.bat                              # 建 .venv 并装 pywebview（没装 Python 会提示安装/便携/用 exe）

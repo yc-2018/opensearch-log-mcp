@@ -60,9 +60,87 @@ def _read_sources():
                 d[k] = data[k]
         sources = [d]
     return {"default_source": data.get("default_source"), "sources": sources}
+
+
+# ---- 固定安装目录（升级不因解压文件夹不同而失效） ----
+INSTALL_DIR = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")) / "opensearch-log-mcp"
+
+
+def _install_server_dir():
+    return INSTALL_DIR / "server"
+
+
+def _installed_exe():
+    return INSTALL_DIR / "配置中心.exe"
+
+
+def _version_file():
+    return INSTALL_DIR / "version.txt"
+
+
+def _installed_version():
+    try:
+        return _version_file().read_text(encoding="utf-8").strip()
+    except Exception:
+        return None
+
+
+def _use_install_paths():
+    global SERVER_DIR, SERVER_EXE, CONFIG_FILE
+    SERVER_DIR = _install_server_dir()
+    SERVER_EXE = SERVER_DIR / "oslogs-mcp.exe"
+    CONFIG_FILE = SERVER_DIR / "config.local.json"
+
+
+def install_from(src_exe_dir, src_exe_path=None):
+    """把解压包(server/ + 配置中心.exe)安装/覆盖到固定目录；保留已有 config.local.json。"""
+    src_exe_dir = Path(src_exe_dir)
+    src_server = src_exe_dir / "server"
+    _install_server_dir().mkdir(parents=True, exist_ok=True)
+    if src_server.is_dir():
+        for item in src_server.iterdir():
+            if item.name.lower() == "config.local.json":
+                continue
+            dst = _install_server_dir() / item.name
+            if item.is_dir():
+                shutil.copytree(item, dst, dirs_exist_ok=True)
+            else:
+                shutil.copy2(item, dst)
+    cfg = _install_server_dir() / "config.local.json"
+    if not cfg.exists():
+        ex = src_exe_dir / "config.example.json"
+        if ex.exists():
+            shutil.copy2(ex, cfg)
+    if src_exe_path and Path(src_exe_path).exists():
+        try:
+            shutil.copy2(src_exe_path, _installed_exe())
+        except Exception:
+            pass
+    _version_file().write_text(APP_VERSION, encoding="utf-8")
+    _use_install_paths()
+
+
+def bootstrap():
+    """打包运行时：确保固定目录是当前版本(无/版本不符则覆盖安装)，再从固定目录启动。"""
+    if not getattr(sys, "frozen", False):
+        return  # 源码运行不处理
+    exe = Path(sys.executable).resolve()
+    if exe.parent == INSTALL_DIR:
+        _use_install_paths()
+        return
+    if _installed_version() != APP_VERSION or not (_install_server_dir() / "oslogs-mcp.exe").exists():
+        install_from(exe.parent, exe)
+    if _installed_exe().exists() and _installed_exe().resolve() != exe:
+        try:
+            import subprocess
+            subprocess.Popen([str(_installed_exe())])
+        except Exception:
+            pass
+        sys.exit(0)
+    _use_install_paths()
 MCP_NAME = "oslogs"
 BUNDLE_NAME = "@local/opensearch-log-mcp"
-APP_VERSION = "0.2.2"
+APP_VERSION = "0.2.3"
 UNBLOCK_EXTENSIONS = {".dll", ".exe", ".pyd"}
 
 try:  # reuse OSBClient / load_config from server.py (same directory)
@@ -921,6 +999,10 @@ class ConfiguratorApi:
 
 def main():
     unblock_bundled_runtime_files()
+    try:
+        bootstrap()
+    except Exception:
+        pass
     try:
         import webview
     except Exception:

@@ -1,13 +1,23 @@
-opensearch-log-mcp 发行包使用说明
-=================================
+opensearch-log-mcp 使用说明
+===========================
 
-1) 双击本目录的「配置中心.exe」打开配置中心，填写 Dashboards 地址 / 账号 / 口令 / 索引 / 默认时间窗，点“保存配置”。
-2) 配置会自动保存到 server\config.local.json（服务器从这里读取），无需手动搬动。
-3) 在配置中心里选择你的 AI 客户端（Cursor / Claude 等）点“安装”，程序会把 MCP 指向 server\oslogs-mcp.exe。
-4) 不想安装 Python 也可以，本包已内置打包好的 exe。
+【首次运行】双击 配置中心.exe。它会自动把程序安装到当前用户的固定目录：
+    %LOCALAPPDATA%\opensearch-log-mcp
+并从这里启动。之后配置和客户端都指向这个固定目录，升级不受“解压文件夹名不同”影响。
 
-目录结构：
-  配置中心.exe              ← 双击开始配置（单文件）
-  使用说明.txt
-  config.example.json
-  server\oslogs-mcp.exe     ← MCP 服务器（客户端自动拉起）
+【升级】直接解压新版本、双击其中的 配置中心.exe 即可：
+    版本不同 -> 自动覆盖安装（已保存的 config.local.json 会保留）再启动；
+    版本相同 -> 直接启动。
+
+【配置】在配置中心里为每个项目建一个“数据源(tab)”，填 地址/账号/口令/索引，
+勾“启用（提供给AI）”“设为默认”，点“保存全部”。多源时 AI 会按需选择或询问你。
+
+【接入客户端】在配置中心选择 Cursor / Claude 等点“安装”，会指向固定目录里的：
+    %LOCALAPPDATA%\opensearch-log-mcp\server\oslogs-mcp.exe
+无需安装 Python。
+
+【安装后目录】%LOCALAPPDATA%\opensearch-log-mcp\
+    配置中心.exe
+    server\oslogs-mcp.exe        <- 客户端拉起
+    server\config.local.json     <- 你的配置
+    version.txt
