@@ -69,6 +69,10 @@ jobs:
             Copy-Item config.example.json "$rel\winforms\config.example.json" -Force
           }
 
+      - name: Add root launcher and usage to package root
+        run: |
+          if (Test-Path distribution) { Copy-Item distribution\* dist\oslogs-release\ -Force }
+
       - name: (best-effort) build WinForms center to exe via ps2exe
         continue-on-error: true
         run: |

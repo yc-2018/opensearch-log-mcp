@@ -1,0 +1,17 @@
+opensearch-log-mcp 发行包使用说明
+=================================
+
+1) 先双击本目录的「打开配置中心.bat」打开配置中心，填写 Dashboards 地址 / 账号 / 口令 / 索引 / 默认时间窗，点“保存配置”。
+
+2) 配置会保存为 config.local.json。MCP 服务器（server\oslogs-mcp.exe）读取的是与它同级的配置：请把 config.local.json 放到 server\ 目录（与 oslogs-mcp.exe 并存）。
+
+3) server\oslogs-mcp.exe 由你的 AI 客户端（Cursor / Claude / ChatWright 等）自动拉起，无需手动运行。
+
+4) 不想安装 Python 也可以，本包已内置打包好的 exe。
+
+目录结构：
+  打开配置中心.bat        ← 双击这里开始配置
+  使用说明.txt
+  config.example.json     ← 配置模板（可复制为 config.local.json）
+  server\oslogs-mcp.exe   ← MCP 服务器（客户端拉起）
+  configurator\           ← 配置中心程序（oslogs-configurator.exe）
