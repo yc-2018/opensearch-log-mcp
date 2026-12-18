@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -27,15 +26,10 @@ func installOrUpdate(exe string) (bool, error) {
 	if strings.EqualFold(filepath.Clean(base), filepath.Clean(dir)) {
 		return false, nil
 	}
-	if err := installFiles(exe, dir); err != nil {
+	if err := launchInstallPowerShell(exe, dir, os.Args[1:]); err != nil {
 		return false, fmt.Errorf("升级失败，请关闭配置中心和正在使用 oslogs 的 Agent 后重试。%w", err)
 	}
-	cmd := exec.Command(filepath.Join(dir, "配置中心.exe"), os.Args[1:]...)
-	cmd.Stderr, cmd.Stdout = os.Stderr, os.Stdout
-	if err := cmd.Start(); err != nil {
-		return false, err
-	}
-	return true, cmd.Process.Release()
+	return true, nil
 }
 
 // Replace only shipped binaries. Old data, including server/config.local.json,
