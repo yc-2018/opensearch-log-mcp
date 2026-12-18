@@ -11,7 +11,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -28,23 +28,41 @@ jobs:
       - name: Check and build
         shell: pwsh
         run: |
-          go test ./...
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $OutputEncoding = [System.Text.Encoding]::UTF8
+          if ($env:TAG -cnotmatch '^v\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$') {
+            throw 'Expected a tag such as v1.0.0'
+          }
+          $version = $env:TAG.Substring(1)
+          $flags = "-s -w -X github.com/yc-2018/opensearch-log-mcp/internal/logsearch.Version=$version"
+          go mod verify
+          go test -count=1 ./...
           go vet ./...
-          New-Item -ItemType Directory -Force dist/oslogs-release/server | Out-Null
-          go build -trimpath -ldflags "-s -w" -o dist/oslogs-release/server/oslogs-mcp.exe ./cmd/oslogs-mcp
-          go build -trimpath -ldflags "-s -w -H=windowsgui" -o dist/oslogs-release/配置中心.exe ./cmd/oslogs-config
-          Copy-Item config.example.json dist/oslogs-release/config.example.json
-          Copy-Item distribution/使用说明.txt dist/oslogs-release/使用说明.txt
-      - name: Package
-        shell: pwsh
-        run: Compress-Archive -Path dist/oslogs-release/* -DestinationPath "oslogs-$env:TAG-windows-x64.zip" -Force
+          $dir = 'dist/oslogs-go'
+          New-Item -ItemType Directory -Path "$dir/server" -Force | Out-Null
+          go build -trimpath -ldflags "$flags" -o "$dir/server/oslogs-mcp.exe" ./cmd/oslogs-mcp
+          go build -trimpath -ldflags "$flags -H=windowsgui" -o "$dir/配置中心.exe" ./cmd/oslogs-config
+          Copy-Item -LiteralPath config.example.json,distribution/使用说明.txt,LICENSE -Destination $dir
+          $notices = foreach ($module in 'github.com/pelletier/go-toml/v2','github.com/tailscale/hujson','go.yaml.in/yaml/v3') {
+            $root = go list -m -f '{{ .Dir }}' $module
+            go list -m $module
+            Get-Content -LiteralPath "$root/LICENSE" -Encoding UTF8 -Raw
+            if (Test-Path -LiteralPath "$root/NOTICE") { Get-Content -LiteralPath "$root/NOTICE" -Encoding UTF8 -Raw }
+          }
+          $notices | Set-Content -LiteralPath "$dir/THIRD_PARTY_NOTICES.txt" -Encoding UTF8
+          if ((& "$dir/server/oslogs-mcp.exe" --version) -cne $version) { throw 'MCP version mismatch' }
+          Compress-Archive -Path "$dir/*" -DestinationPath "dist/oslogs-$env:TAG-windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: release-package
-          path: oslogs-*-windows-x64.zip
+          path: dist/oslogs-*-windows-x64.zip
           if-no-files-found: error
 
   release:
+    permissions:
+      contents: write
     needs: build-windows
     runs-on: ubuntu-latest
     steps:
@@ -56,9 +74,10 @@ jobs:
         with:
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(env.TAG, '-') }}
           files: artifacts/*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

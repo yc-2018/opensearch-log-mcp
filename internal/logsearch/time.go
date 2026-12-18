@@ -15,7 +15,7 @@ var (
 
 const timestampLayout = "2006-01-02T15:04:05Z"
 
-// ParseBound implements the time syntax accepted by the Python MCP server.
+// ParseBound implements the time syntax accepted by earlier releases.
 // A nil local location uses time.Local. The caller supplies now to make tests
 // deterministic and to keep all bounds in one query consistent.
 func ParseBound(value string, defaultOffsetHours int, isEnd bool, now time.Time, local *time.Location) (string, error) {

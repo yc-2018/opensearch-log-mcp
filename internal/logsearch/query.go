@@ -101,10 +101,11 @@ func Shape(resp map[string]any, index string, messageMax int) map[string]any {
 	for _, raw := range rawHits {
 		h, _ := raw.(map[string]any)
 		s, _ := h["_source"].(map[string]any)
-		var msg any = s["message"]
-		if text, ok := msg.(string); ok && messageMax > 0 && len([]rune(text)) > messageMax {
-			r := []rune(text)
-			msg = string(r[:messageMax]) + fmt.Sprintf(" ...[truncated %d chars]", len(r)-messageMax)
+		msg := s["message"]
+		if text, ok := msg.(string); ok && messageMax > 0 && len(text) > messageMax {
+			if runes := []rune(text); len(runes) > messageMax {
+				msg = string(runes[:messageMax]) + fmt.Sprintf(" ...[truncated %d chars]", len(runes)-messageMax)
+			}
 		}
 		out = append(out, map[string]any{"ts": s["@timestamp"], "level": s["level"], "logger": s["logger_name"], "rqid": s["mdc_rqid"], "parent_rqid": s["mdc_parent_rqid"], "app": s["appname"], "message": msg})
 	}
@@ -127,7 +128,10 @@ func truthy(v any) bool {
 }
 func strArg(args map[string]any, keys ...string) string {
 	for _, k := range keys {
-		if v := strings.TrimSpace(fmt.Sprint(args[k])); v != "" && v != "<nil>" {
+		if args[k] == nil {
+			continue
+		}
+		if v := strings.TrimSpace(fmt.Sprint(args[k])); v != "" {
 			return v
 		}
 	}
@@ -205,15 +209,18 @@ func RunSearch(client *Client, src config.Source, query map[string]any, args map
 		order = "desc"
 	}
 	fields := DefaultFields
-	if raw, ok := args["fields"].([]any); ok {
+	switch raw := args["fields"].(type) {
+	case []any:
 		fields = []string{}
 		for _, v := range raw {
 			fields = append(fields, fmt.Sprint(v))
 		}
+	case []string:
+		fields = append([]string(nil), raw...)
 	}
 	from := strArg(args, "from")
 	if from == "" {
-		from = "now-" + src.DefaultWindow
+		from = defaultFrom(src)
 	}
 	to := strArg(args, "to")
 	dsl, err := BuildDSL(query, from, to, size, order, fields)
@@ -232,16 +239,19 @@ func RunHTTP5xx(client *Client, src config.Source, args map[string]any) (map[str
 	if index == "" {
 		index = src.Index
 	}
-	sample, _ := asInt(args["sample"])
-	if sample < 1 {
+	sample, validSample := asInt(args["sample"])
+	if !validSample {
 		sample = 1000
+	}
+	if sample < 1 {
+		sample = 1
 	}
 	if sample > 3000 {
 		sample = 3000
 	}
 	from := strArg(args, "from")
 	if from == "" {
-		from = "now-" + src.DefaultWindow
+		from = defaultFrom(src)
 	}
 	filter, err := TimeFilter(from, strArg(args, "to"), 3, time.Now(), time.Local)
 	if err != nil {
@@ -264,8 +274,7 @@ func RunHTTP5xx(client *Client, src config.Source, args map[string]any) (map[str
 	} else {
 		total = h["total"]
 	}
-	urls := map[string]int{}
-	apps := map[string]int{}
+	var urls, apps counter
 	recent := []map[string]any{}
 	re := regexp.MustCompile(`URL=(\S+)`)
 	for _, r := range raw {
@@ -276,45 +285,57 @@ func RunHTTP5xx(client *Client, src config.Source, args map[string]any) (map[str
 		if x := re.FindStringSubmatch(m); len(x) > 1 {
 			u = x[1]
 		}
-		urls[u]++
+		urls.add(u)
 		a := strArg(s, "appname")
 		if a == "" {
 			a = "?"
 		}
-		apps[a]++
+		apps.add(a)
 		if len(recent) < 5 {
 			recent = append(recent, map[string]any{"ts": s["@timestamp"], "url": u})
 		}
 	}
-	topU := topCounts(urls, 20)
-	topA := topCounts(apps, 10)
-	out := map[string]any{"index": index, "total_5xx": total, "sampled": len(raw), "distinct_urls": len(urls), "top_urls": topU, "top_apps": topA, "recent": recent}
+	out := map[string]any{
+		"index": index, "total_5xx": total, "sampled": len(raw),
+		"distinct_urls": len(urls.keys), "top_urls": urls.top("url", 20),
+		"top_apps": apps.top("app", 10), "recent": recent,
+	}
 	if n, ok := asInt(total); ok && n > len(raw) {
 		out["note"] = fmt.Sprintf("sampled first %d of %s 5xx responses; counts are within the sample", len(raw), strconv.Itoa(n))
 	}
 	return out, nil
 }
-func topCounts(m map[string]int, n int) []map[string]any {
-	type pair struct {
-		k string
-		v int
+func defaultFrom(src config.Source) string {
+	window := strings.TrimSpace(src.DefaultWindow)
+	if window == "" {
+		window = config.DefaultWindow
 	}
-	p := []pair{}
-	for k, v := range m {
-		p = append(p, pair{k, v})
+	return "now-" + window
+}
+
+// Ties follow the first occurrence in the newest-first OpenSearch sample.
+type counter struct {
+	counts map[string]int
+	keys   []string
+}
+
+func (c *counter) add(key string) {
+	if c.counts == nil {
+		c.counts = make(map[string]int)
 	}
-	sort.Slice(p, func(i, j int) bool {
-		if p[i].v == p[j].v {
-			return p[i].k < p[j].k
-		}
-		return p[i].v > p[j].v
+	if c.counts[key] == 0 {
+		c.keys = append(c.keys, key)
+	}
+	c.counts[key]++
+}
+
+func (c counter) top(field string, limit int) []map[string]any {
+	sort.SliceStable(c.keys, func(i, j int) bool {
+		return c.counts[c.keys[i]] > c.counts[c.keys[j]]
 	})
-	if len(p) > n {
-		p = p[:n]
+	items := make([]map[string]any, 0, min(limit, len(c.keys)))
+	for _, k := range c.keys[:cap(items)] {
+		items = append(items, map[string]any{field: k, "count": c.counts[k]})
 	}
-	o := make([]map[string]any, 0, len(p))
-	for _, x := range p {
-		o = append(o, map[string]any{"url": x.k, "count": x.v})
-	}
-	return o
+	return items
 }

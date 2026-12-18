@@ -1,8 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 
@@ -13,19 +13,34 @@ import (
 func main() { os.Exit(run(os.Args[1:])) }
 
 func run(args []string) int {
-	if hasArg(args, "--version") {
+	flags := flag.NewFlagSet("oslogs-mcp", flag.ContinueOnError)
+	path := flags.String("config", "", "指定配置文件路径，优先于 OSB_CONFIG")
+	version := flags.Bool("version", false, "打印版本并退出")
+	list := flags.Bool("list-tools", false, "打印 MCP 工具定义并退出")
+	test := flags.Bool("selftest", false, "使用默认数据源执行一次只读查询")
+	if err := flags.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if flags.NArg() > 0 {
+		flags.Usage()
+		return 2
+	}
+	if *version {
 		fmt.Println(logsearch.Version)
 		return 0
 	}
-	if hasArg(args, "--list-tools") {
+	if *list {
 		if err := writeIndented(os.Stdout, logsearch.ToolDefinitions()); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	}
-	cfg := config.Load("", os.Getenv, func(format string, args ...any) { fmt.Fprintf(os.Stderr, "[opensearch-logs] "+format+"\n", args...) })
-	if hasArg(args, "--selftest") {
+	cfg := config.Load(*path, os.Getenv, func(format string, args ...any) { fmt.Fprintf(os.Stderr, "[opensearch-logs] "+format+"\n", args...) })
+	if *test {
 		return selftest(cfg)
 	}
 	if err := logsearch.Serve(os.Stdin, os.Stdout, os.Stderr, cfg); err != nil {
@@ -33,15 +48,6 @@ func run(args []string) int {
 		return 1
 	}
 	return 0
-}
-
-func hasArg(args []string, want string) bool {
-	for _, arg := range args {
-		if arg == want {
-			return true
-		}
-	}
-	return false
 }
 
 func writeIndented(w *os.File, value any) error {
@@ -57,30 +63,15 @@ func selftest(cfg config.Config) int {
 		fmt.Fprintf(os.Stderr, "selftest: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(os.Stderr, "[opensearch-logs] selftest: source=%s url=%s index=%s user=%s\n", source.Name, source.URL, source.Index, empty(source.User, "<empty>"))
-	result, err := logsearch.RunSearch(logsearch.NewClient(source), source, map[string]any{"query_string": map[string]any{"query": "28020297", "analyze_wildcard": true}}, map[string]any{"from": "now-6h", "size": 2, "sort": "desc"})
+	fmt.Fprintf(os.Stderr, "[opensearch-logs] selftest: source=%s index=%s\n", source.Name, source.Index)
+	err = logsearch.NewClient(source).TestConnection()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "selftest failed: %v\n", err)
 		return 1
 	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", " ")
-	if err = enc.Encode(map[string]any{"ok": true, "sample": result}); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	_, err = os.Stdout.Write(b.Bytes())
-	if err != nil {
+	if err = writeIndented(os.Stdout, map[string]any{"ok": true, "source": source.Name}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	return 0
-}
-func empty(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
 }

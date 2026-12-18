@@ -1,12 +1,11 @@
 package main
 
 import (
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
+	"runtime"
 	"testing"
 
 	"github.com/yc-2018/opensearch-log-mcp/internal/agents"
@@ -51,21 +50,50 @@ func TestLocalOnlyRejectsRemoteHostAndOrigin(t *testing.T) {
 
 func TestResolveConfigAndRuntime(t *testing.T) {
 	base := t.TempDir()
-	if got := resolveConfigPath(base); !strings.HasSuffix(got, "config.local.json") {
-		t.Fatalf("config path=%q", got)
-	}
-	if !fs.ValidPath("ui/web/index.html") {
-		t.Fatal("asset path should be valid")
+	name := "oslogs-mcp"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
 	}
 	serverDir := filepath.Join(base, "server")
 	if err := os.MkdirAll(serverDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(serverDir, "oslogs-mcp.exe"), []byte("x"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(serverDir, name), []byte("x"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	command, args := resolveRuntime(base)
-	if command != filepath.Join(serverDir, "oslogs-mcp.exe") || len(args) != 0 {
+	if command != filepath.Join(serverDir, name) || len(args) != 0 {
 		t.Fatalf("runtime=%q %v", command, args)
+	}
+}
+
+func TestUpgradePreservesUserFiles(t *testing.T) {
+	root := t.TempDir()
+	base, dir := filepath.Join(root, "新版"), filepath.Join(root, "已有 安装")
+	binary := filepath.Join("server", "oslogs-mcp.exe")
+	local := filepath.Join("server", "config.local.json")
+	write := func(base, name, content string) {
+		path := filepath.Join(base, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{binary, "配置中心.exe", "使用说明.txt", "config.example.json", local} {
+		write(base, name, "release")
+		write(dir, name, "existing")
+	}
+	for i := 0; i < 2; i++ {
+		if err := installFiles(filepath.Join(base, "配置中心.exe"), dir); err != nil {
+			t.Fatal(err)
+		}
+		for name, want := range map[string]string{binary: "release", "配置中心.exe": "release", local: "existing"} {
+			data, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil || string(data) != want {
+				t.Fatalf("%s got=%s err=%v", name, data, err)
+			}
+		}
 	}
 }

@@ -1,7 +1,6 @@
 package config
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,30 +55,19 @@ func DefaultSource() Source {
 	}
 }
 
-// DefaultPath matches the Python server behavior by resolving the config file
-// next to the executable. Passing an explicit OSB_CONFIG path takes priority.
+// Never pick up credentials or a new endpoint from an Agent's project directory.
 func DefaultPath() string {
 	if path := os.Getenv(EnvironmentConfig); path != "" {
 		return path
 	}
-	workingPath := filepath.Join(".", "config.local.json")
 	exe, err := os.Executable()
-	if err == nil {
-		executablePath := filepath.Join(filepath.Dir(exe), "config.local.json")
-		if _, statErr := os.Stat(executablePath); statErr == nil {
-			return executablePath
-		}
-		if _, statErr := os.Stat(workingPath); statErr == nil {
-			return workingPath
-		}
-		return executablePath
+	if err != nil {
+		return "config.local.json"
 	}
-	return workingPath
+	return filepath.Join(filepath.Dir(exe), "config.local.json")
 }
 
-// Load reads the legacy flat or multi-source JSON format, then applies
-// environment overrides to the configured default source (or first source).
-// Invalid or unreadable files are ignored after calling warn, as in server.py.
+// Load applies process overrides only to the MCP runtime, never the editor.
 func Load(path string, getenv func(string) string, warn func(string, ...any)) Config {
 	if getenv == nil {
 		getenv = os.Getenv
@@ -94,43 +82,11 @@ func Load(path string, getenv func(string) string, warn func(string, ...any)) Co
 		}
 	}
 
-	data := map[string]any{}
-	if content, err := os.ReadFile(path); err == nil {
-		if err := json.Unmarshal(content, &data); err != nil {
-			warn("warn: failed to read config file %s: %s", path, err)
-			data = map[string]any{}
-		}
-	} else if !os.IsNotExist(err) {
+	result, err := ReadFile(path)
+	if err != nil {
 		warn("warn: failed to read config file %s: %s", path, err)
+		result = Config{Sources: []Source{DefaultSource()}}
 	}
-
-	result := Config{}
-	if value, ok := data["default_source"]; ok && value != nil {
-		result.DefaultSource = pythonString(value)
-	}
-	if raw, ok := data["sources"].([]any); ok && len(raw) > 0 {
-		result.Sources = make([]Source, 0, len(raw))
-		for i, item := range raw {
-			obj, _ := item.(map[string]any)
-			result.Sources = append(result.Sources, normalizeSource(obj, fmt.Sprintf("source%d", i+1)))
-		}
-	} else {
-		flat := make(map[string]any)
-		for _, key := range []string{"url", "user", "password", "index", "default_window", "timeout", "verify_tls"} {
-			if value, ok := data[key]; ok {
-				flat[key] = value
-			}
-		}
-		hint := DefaultSourceName
-		if value, ok := data["name"]; ok && pythonTruthy(value) {
-			hint = pythonString(value)
-		}
-		result.Sources = []Source{normalizeSource(flat, hint)}
-	}
-	if len(result.Sources) == 0 {
-		result.Sources = []Source{DefaultSource()}
-	}
-
 	target := 0
 	if result.DefaultSource != "" {
 		for i := range result.Sources {
@@ -174,109 +130,6 @@ func Load(path string, getenv func(string) string, warn func(string, ...any)) Co
 		s.VerifyTLS = v != "0" && v != "false" && v != "no" && v != "off"
 	}
 	return result
-}
-
-func normalizeSource(raw map[string]any, hint string) Source {
-	s := DefaultSource()
-	if raw == nil {
-		raw = map[string]any{}
-	}
-	if value, ok := raw["name"]; ok && pythonTruthy(value) {
-		s.Name = pythonString(value)
-	} else {
-		s.Name = hint
-	}
-	if value, ok := raw["enabled"]; ok {
-		s.Enabled = pythonTruthy(value)
-	}
-	if value, ok := raw["url"]; ok && value != nil {
-		s.URL = pythonString(value)
-	}
-	if s.URL == "" {
-		s.URL = DefaultURL
-	}
-	s.URL = strings.TrimRight(s.URL, "/")
-	if value, ok := raw["user"]; ok && value != nil {
-		s.User = pythonString(value)
-	}
-	if value, ok := raw["password"]; ok && value != nil {
-		s.Password = pythonString(value)
-	}
-	if value, ok := raw["index"]; ok && value != nil {
-		s.Index = pythonString(value)
-	}
-	if value, ok := raw["default_window"]; ok && value != nil {
-		s.DefaultWindow = pythonString(value)
-	}
-	if value, ok := raw["timeout"]; ok && value != nil {
-		if parsed, ok := pythonInt(value); ok && parsed != 0 {
-			s.Timeout = parsed
-		} else if !ok {
-			s.Timeout = DefaultTimeout
-		}
-	}
-	if value, ok := raw["verify_tls"]; ok {
-		s.VerifyTLS = pythonTruthy(value)
-	}
-	return s
-}
-
-func pythonInt(value any) (int, bool) {
-	switch v := value.(type) {
-	case float64:
-		return int(v), true
-	case json.Number:
-		n, err := v.Int64()
-		return int(n), err == nil
-	case string:
-		n, err := strconv.Atoi(v)
-		return n, err == nil
-	case bool:
-		if v {
-			return 1, true
-		}
-		return 0, true
-	default:
-		return 0, false
-	}
-}
-
-func pythonTruthy(value any) bool {
-	switch v := value.(type) {
-	case nil:
-		return false
-	case bool:
-		return v
-	case string:
-		return v != ""
-	case float64:
-		return v != 0
-	case json.Number:
-		n, _ := v.Float64()
-		return n != 0
-	case []any:
-		return len(v) != 0
-	case map[string]any:
-		return len(v) != 0
-	default:
-		return true
-	}
-}
-
-func pythonString(value any) string {
-	switch v := value.(type) {
-	case string:
-		return v
-	case nil:
-		return "None"
-	case bool:
-		if v {
-			return "True"
-		}
-		return "False"
-	default:
-		return fmt.Sprint(v)
-	}
 }
 
 func (c Config) EnabledSources() []Source {

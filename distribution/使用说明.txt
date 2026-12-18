@@ -1,10 +1,12 @@
-OpenSearch Log MCP 使用说明
+OpenSearch 日志 MCP  ·  Windows x64
 
-1. 下载并解压发行包。
-2. 双击“配置中心.exe”，首次启动会安装到 %LOCALAPPDATA%\opensearch-log-mcp。
-3. 在“数据源”页填写 OpenSearch Dashboards 只读账号、口令、索引和时间窗，保存并测试连接。
-4. 在“MCP 接入”页为 Codex、Claude Code、Cursor 等 Agent 安装 oslogs。项目安装需要先填写项目目录。
-5. 如果列表中没有你的 Agent，复制“安装提示词”发给该 Agent，让它检查官方文档并安全添加配置。
-6. 重启或重新加载 Agent 后使用 MCP 工具查询日志。
+1. 将整个压缩包解压到同一目录，双击“配置中心.exe”。保留 server 文件夹。
+2. 首次使用时，进入“数据源”，填写 Dashboards 地址、只读账号、口令和索引模式。点击“测试连接”，确认后点击“保存全部”。
+3. 在“Agent 接入”中选择“全局”或“当前项目”，找到对应客户端，点击“一键接入”。仅在当前项目使用时，请先选择项目目录并按客户端要求信任项目。
+4. 列表中找不到你的 Agent 时，选择相应范围，点击“复制安装提示词”，粘贴到该 Agent 的对话中发送。也可在“使用指南”中复制通用 JSON。
+5. 重新加载 Agent 的 MCP 服务或重启客户端，确认工具列表出现 oslogs，再询问“有哪些可用的数据源？”。
+6. 要解除接入，在原范围点击“移除”，确认仅移除 oslogs。若显示“命令不同”，请先核对旧条目是否仍需保留。
 
-配置文件位于 %LOCALAPPDATA%\opensearch-log-mcp\server\config.local.json。更新时双击新版发行包中的“配置中心.exe”，已有配置会保留。
+双击运行会安装或升级到 %LOCALAPPDATA%\opensearch-log-mcp，保留 server\config.local.json。
+配置口令以明文保存在本机，请使用只读账户。不要分享配置文件或把它提交到版本库。
+退出配置中心后 Agent 仍可使用 MCP。要临时从解压目录运行，可以在终端执行 .\配置中心.exe --portable。

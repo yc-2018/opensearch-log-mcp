@@ -11,26 +11,26 @@ import (
 	"github.com/yc-2018/opensearch-log-mcp/internal/config"
 )
 
-const (
-	ServerName = "opensearch-logs"
-	Version    = "1.0.0"
-)
+const ServerName = "opensearch-logs"
+
+// Version is set by the release build with -ldflags -X.
+var Version = "1.0.0"
 
 type ClientCache struct {
 	mu      sync.Mutex
-	clients map[string]*Client
+	clients map[config.Source]*Client
 }
 
-func NewClientCache() *ClientCache { return &ClientCache{clients: make(map[string]*Client)} }
+func NewClientCache() *ClientCache { return &ClientCache{clients: make(map[config.Source]*Client)} }
 
 func (c *ClientCache) Get(source config.Source) *Client {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	key := source.URL + "\x00" + source.User
-	client := c.clients[key]
+	// Different credentials or TLS settings must never share a login cookie.
+	client := c.clients[source]
 	if client == nil {
 		client = NewClient(source)
-		c.clients[key] = client
+		c.clients[source] = client
 	}
 	return client
 }
@@ -54,7 +54,6 @@ func Dispatch(clients *ClientCache, cfg config.Config, name string, rawArgs map[
 	client := clients.Get(source)
 	switch name {
 	case "search_logs":
-		setDefault(args, "from", "now-"+source.DefaultWindow)
 		query, err := querySearchLogs(args)
 		if err != nil {
 			return nil, err
@@ -63,7 +62,6 @@ func Dispatch(clients *ClientCache, cfg config.Config, name string, rawArgs map[
 	case "by_request_id":
 		setDefault(args, "from", "now-24h")
 		setDefault(args, "sort", "asc")
-		setDefault(args, "message_max", DefaultMessageMax)
 		query, err := queryRequest(args)
 		if err != nil {
 			return nil, err
@@ -79,17 +77,14 @@ func Dispatch(clients *ClientCache, cfg config.Config, name string, rawArgs map[
 		return RunSearch(client, source, query, args)
 	case "by_product_bin":
 		setDefault(args, "from", "now-24h")
-		setDefault(args, "message_max", DefaultMessageMax)
 		query, err := queryProductBin(args)
 		if err != nil {
 			return nil, err
 		}
 		return RunSearch(client, source, query, args)
 	case "recent_errors":
-		setDefault(args, "from", "now-"+source.DefaultWindow)
 		return RunSearch(client, source, queryRecent(args), args)
 	case "http_5xx_summary":
-		setDefault(args, "from", "now-"+source.DefaultWindow)
 		return RunHTTP5xx(client, source, args)
 	default:
 		return nil, fmt.Errorf("unknown tool: %s", name)
@@ -173,19 +168,18 @@ func Serve(input io.Reader, output, errors io.Writer, cfg config.Config) error {
 	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	out := bufio.NewWriter(output)
 	clients := NewClientCache()
-	if _, err := cfg.GetSource(""); err != nil {
+	if src, err := cfg.GetSource(""); err != nil {
 		logLine(errors, "ready, but source not fully configured: %v", err)
 	} else {
-		src, _ := cfg.GetSource("")
-		logLine(errors, "ready (default_source=%s url=%s index=%s, enabled_sources=%d)", src.Name, src.URL, src.Index, len(cfg.EnabledSources()))
+		logLine(errors, "ready (default_source=%s index=%s, enabled_sources=%d)", src.Name, src.Index, len(cfg.EnabledSources()))
 	}
 	for scanner.Scan() {
-		line := scanner.Bytes()
+		line := bytes.TrimSpace(scanner.Bytes())
 		if len(line) == 0 {
 			continue
 		}
 		var msg map[string]any
-		if err := json.Unmarshal(line, &msg); err != nil {
+		if err := decodeObject(line, &msg); err != nil {
 			logLine(errors, "bad json: %v", err)
 			continue
 		}
@@ -209,6 +203,19 @@ func Serve(input io.Reader, output, errors io.Writer, cfg config.Config) error {
 		}
 	}
 	return scanner.Err()
+}
+
+// Keep large numeric request IDs and numeric log values exact on the wire.
+func decodeObject(data []byte, target *map[string]any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+	if *target == nil || len(bytes.TrimSpace(data[decoder.InputOffset():])) > 0 {
+		return fmt.Errorf("expected a single JSON object")
+	}
+	return nil
 }
 
 func marshalJSON(value any) (string, error) {

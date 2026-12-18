@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // ReadFile reads configuration for the configurator without applying process
@@ -16,38 +20,105 @@ func ReadFile(path string) (Config, error) {
 	if err != nil && !os.IsNotExist(err) {
 		return Config{}, err
 	}
-	root := map[string]any{}
-	if len(bytes.TrimSpace(data)) != 0 {
-		if err := json.Unmarshal(data, &root); err != nil {
-			return Config{}, fmt.Errorf("配置文件不是有效 JSON：%w", err)
-		}
+	return Decode(data)
+}
+
+// Decode accepts the old flat layout, optional UTF-8 BOM and numeric string timeouts.
+func Decode(data []byte) (Config, error) {
+	data = bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
+	if len(data) == 0 {
+		return Config{Sources: []Source{DefaultSource()}}, nil
 	}
-	result := Config{}
-	if v, ok := root["default_source"].(string); ok {
-		result.DefaultSource = v
+	if !utf8.Valid(data) || data[0] != '{' {
+		return Config{}, fmt.Errorf("需要 UTF-8 编码的 JSON 对象")
 	}
-	if sources, ok := root["sources"].([]any); ok && len(sources) > 0 {
-		for i, raw := range sources {
-			obj, _ := raw.(map[string]any)
-			result.Sources = append(result.Sources, normalizeSource(obj, fmt.Sprintf("source%d", i+1)))
+	var root struct {
+		Default string            `json:"default_source"`
+		Sources []json.RawMessage `json:"sources"`
+	}
+	if err := json.Unmarshal(data, &root); err != nil {
+		return Config{}, fmt.Errorf("无法读取数据源配置：%w", err)
+	}
+	flat := root.Sources == nil
+	if flat {
+		var keys map[string]json.RawMessage
+		if err := json.Unmarshal(data, &keys); err != nil {
+			return Config{}, err
 		}
-	} else {
-		flat := make(map[string]any)
-		for _, key := range []string{"url", "user", "password", "index", "default_window", "timeout", "verify_tls", "enabled"} {
-			if v, ok := root[key]; ok {
-				flat[key] = v
+		for k := range keys {
+			if strings.EqualFold(k, "sources") {
+				return Config{}, fmt.Errorf("数据源列表不能为空")
 			}
 		}
-		name, _ := root["name"].(string)
-		if name == "" {
-			name = DefaultSourceName
+		root.Sources = []json.RawMessage{data}
+	}
+	if len(root.Sources) == 0 {
+		return Config{}, fmt.Errorf("数据源列表不能为空")
+	}
+	cfg := Config{DefaultSource: root.Default}
+	for i, raw := range root.Sources {
+		s := DefaultSource()
+		if !flat {
+			s.Name = fmt.Sprintf("source%d", i+1)
 		}
-		result.Sources = []Source{normalizeSource(flat, name)}
+		fallback := s.Name
+		if err := json.Unmarshal(raw, &s); err != nil || string(raw) == "null" {
+			return Config{}, fmt.Errorf("第 %d 个数据源格式错误", i+1)
+		}
+		if s.Name == "" {
+			s.Name = fallback
+		}
+		s.URL = strings.TrimRight(s.URL, "/")
+		if s.Timeout <= 0 {
+			s.Timeout = DefaultTimeout
+		}
+		cfg.Sources = append(cfg.Sources, s)
 	}
-	if len(result.Sources) == 0 {
-		result.Sources = []Source{DefaultSource()}
+	return cfg, nil
+}
+
+// Use safe defaults even when the UI or an older file omits a boolean.
+func (s *Source) UnmarshalJSON(data []byte) error {
+	type fields Source
+	v := fields(DefaultSource())
+	if s.Name != "" {
+		v.Name = s.Name
 	}
-	return result, nil
+	aux := struct {
+		*fields
+		Timeout json.RawMessage `json:"timeout"`
+	}{fields: &v}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	if n, err := strconv.Atoi(strings.Trim(string(aux.Timeout), "\"")); err == nil && n > 0 {
+		v.Timeout = n
+	}
+	*s = Source(v)
+	return nil
+}
+
+var window = regexp.MustCompile(`^[1-9][0-9]{0,6}[smhdw]$`)
+
+func ValidateSource(s Source) error {
+	u, err := url.Parse(s.URL)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return fmt.Errorf("请填写完整的 HTTP 或 HTTPS 地址，账号和口令请单独填写")
+	}
+	if !window.MatchString(s.DefaultWindow) {
+		return fmt.Errorf("默认时间窗格式无效，例如 30m、3h 或 1d")
+	}
+	if s.Timeout < 1 || s.Timeout > 3600 {
+		return fmt.Errorf("超时应为 1 至 3600 秒")
+	}
+	return ValidateIndex(s.Index)
+}
+
+func ValidateIndex(index string) error {
+	if strings.TrimSpace(index) == "" || strings.ContainsAny(index, "/\\?#\n\r") || index == "." || index == ".." {
+		return fmt.Errorf("请检查索引模式")
+	}
+	return nil
 }
 
 // Save writes the current multi-source format with an atomic UTF-8 replacement.
@@ -63,26 +134,21 @@ func Save(path string, cfg Config) error {
 			return fmt.Errorf("第 %d 个数据源缺少名称", i+1)
 		}
 		key := strings.ToLower(s.Name)
-		if seen[key] {
+		if _, ok := seen[key]; ok {
 			return fmt.Errorf("数据源名称重复：%s", s.Name)
 		}
-		seen[key] = true
+		seen[key] = s.Enabled
 		s.URL = strings.TrimRight(strings.TrimSpace(s.URL), "/")
-		if s.URL == "" {
-			s.URL = DefaultURL
+		s.Index = strings.TrimSpace(s.Index)
+		if err := ValidateSource(*s); err != nil {
+			return fmt.Errorf("%s：%w", s.Name, err)
 		}
-		if s.Index == "" {
-			s.Index = DefaultIndex
-		}
-		if s.DefaultWindow == "" {
-			s.DefaultWindow = DefaultWindow
-		}
-		if s.Timeout <= 0 {
-			s.Timeout = DefaultTimeout
+		if strings.EqualFold(strings.TrimSpace(cfg.DefaultSource), s.Name) {
+			cfg.DefaultSource = s.Name
 		}
 	}
 	if cfg.DefaultSource != "" && !seen[strings.ToLower(strings.TrimSpace(cfg.DefaultSource))] {
-		return fmt.Errorf("默认数据源不存在：%s", cfg.DefaultSource)
+		return fmt.Errorf("默认数据源不存在或已停用：%s", cfg.DefaultSource)
 	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {

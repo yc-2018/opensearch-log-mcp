@@ -1,38 +1,40 @@
-# opensearch-log-mcp
+# OpenSearch 日志 MCP
 
-为 AI Agent 提供只读 OpenSearch Dashboards 日志查询的 MCP Server，通过 stdio 通信。Go 标准库实现，无 Python、Node.js 或额外运行时依赖。Windows 发行包包含单文件配置中心和 MCP 服务端。
+通过本机 stdio 给 Agent 提供 7 个只读日志工具。MCP 服务端和配置中心均由 Go 编译，配置中心内嵌 HTML、CSS、JavaScript 与图标。发行包无需安装 Go、Python 或 Node.js。
 
-## Windows 发行包
+## Windows 快速开始
 
-下载 `oslogs-<tag>-windows-x64.zip` 并解压，双击 `配置中心.exe`。首次启动会安装到 `%LOCALAPPDATA%\opensearch-log-mcp`，保留原有配置，然后打开配置中心。
+解压整个 `oslogs-<tag>-windows-x64.zip`，保留 `server` 子目录，双击 `配置中心.exe`。
 
-1. 在“数据源”页面填写 Dashboards 地址、只读账号、口令、索引 pattern 和默认时间窗，保存并测试连接。
-2. 在“MCP 接入”页面选择已识别的 Agent，选择全局或当前项目安装。
-3. 配置后重新加载或重启 Agent。未知 Agent 可以复制页面里的安装提示词，让 Agent 按自己的官方配置格式添加 MCP。
+1. **添加数据源**。填写 OpenSearch Dashboards 的 URL、只读账号、口令、索引模式和默认时间窗。点击“测试连接”检查登录及索引读取权限，再点击“保存全部”。切换页面时保留草稿，接入 Agent 不会保存草稿。
+2. **接入 Agent**。选择“全局”或“当前项目”，找到客户端并点击“一键接入”。项目范围需要先选择文件夹。未检测到的客户端也可确认后写入。
+3. **验证**。重载 MCP 或重启 Agent，按客户端要求信任项目或批准服务。检查工具列表，询问“用 oslogs 列出可用数据源”。之后可以尝试“查昨天的错误日志”。
+4. **其他客户端**。选择目标范围，点击“复制安装提示词”发给该 Agent。提示词包含当前可执行文件的绝对路径、参数、范围、验证和回滚步骤，要求先备份、保留同名冲突。它不包含日志口令。也可在“使用指南”复制通用 `mcpServers` JSON。客户端需要支持本机 stdio。
 
-配置中心与服务端都由 Go 编译为 Windows 可执行文件。服务器配置保存在 `%LOCALAPPDATA%\opensearch-log-mcp\server\config.local.json`。
+### 安装与迁移
 
-## 从源码运行
+- 默认安装到 `%LOCALAPPDATA%\opensearch-log-mcp`。再次双击新版解压包的程序即可更新，原有 `server\config.local.json` 会保留。配置中心首选 Edge 独立窗口，若不可用则打开默认浏览器。仅监听本机回环地址，点击退出或空闲约 30 分钟后关停。Agent 自己启动 MCP 进程。
+- 沿用旧版 Windows 发行包的服务程序路径。过去从源码运行的 Agent 若显示“命令不同”，先核对同名条目。确认不再需要后点击“移除”，再用“一键接入”指向新版。原始数据源文件可以通过 `OSB_CONFIG` 指定。
+- 便携运行使用 `.\配置中心.exe --portable`，此时请保持程序位置不变。移动目录后需要同步更新 Agent 的启动路径。
+- 口令以明文保存在本机配置文件。请使用只读账户和 HTTPS，限制文件访问权限，勿在聊天中粘贴本机配置。配置中心不会将已保存的口令返回给页面。更换地址或账号时需重新输入口令。
 
-需要 Go 1.22 或更新版本。
+## Agent 支持
 
-```powershell
-go test ./...
-go build -o oslogs-mcp.exe ./cmd/oslogs-mcp
-go build -ldflags "-H=windowsgui" -o 配置中心.exe ./cmd/oslogs-config
-```
+| 可用范围 | 客户端 |
+| --- | --- |
+| 全局和项目 | Codex、Claude Code、Cursor、VS Code、OpenCode、Gemini CLI、Antigravity、Qwen Code、Qoder、Qoder CN、CodeBuddy Code、Trae、Pi |
+| 仅全局 | Claude Desktop、GitHub Copilot CLI、Kiro CLI、WorkBuddy、WorkBuddy AI、DeepSeek Harness |
 
-直接运行 MCP 服务端：
+接入页显示将修改的实际配置文件。配置中心根据客户端分别处理 JSON、JSONC、TOML 和 YAML，保留其他服务。已全局接入时不重复写入项目。项目配置含本机绝对路径，提交前请检查。移除只操作所选范围内的 `oslogs`。
 
-```powershell
-.\oslogs-mcp.exe
-.\oslogs-mcp.exe --list-tools
-.\oslogs-mcp.exe --selftest
-```
+- Codex 写入 `[mcp_servers.oslogs]`。无法安全编辑的内联表会报错并保留原文件。VS Code 使用 `servers`，Copilot CLI 使用 `mcpServers`，OpenCode 使用 `mcp` 的本地命令数组。
+- Claude Code 和 CodeBuddy Code 可共享项目根目录的 `.mcp.json`。Qoder 和 Qoder CN 共用项目级 `.qoder/settings.json`。编辑共享文件会影响读取它的其他客户端。
+- Pi 使用原生 MCP 的 `mcp.json`。Trae 可能需要启用项目 MCP。DeepSeek Harness 处理现有配置档的 YAML 补丁，可能重新缩进。已由插件管理的条目，请在 DSH 的 Plugins 中处理。
+- “已接入”表示本机配置匹配程序路径和参数。服务是否实际加载须在 Agent 内确认。
 
-配置中心从可执行文件所在目录读取 `config.local.json`，如果目录下存在 `server` 子目录则优先读取 `server\config.local.json`。设置 `OSB_CONFIG` 可指定另一配置文件。
+## 数据源配置
 
-## 配置格式
+默认使用 `oslogs-mcp.exe` 同级的 `config.local.json`。支持旧版扁平单源配置及下方多源格式。多源时可设置 `default_source`，只有一个启用源时会自动选中。多个启用源且未设置默认时，查询需指定 `source`。修改后请重启 MCP 进程。
 
 ```json
 {
@@ -40,52 +42,64 @@ go build -ldflags "-H=windowsgui" -o 配置中心.exe ./cmd/oslogs-config
   "sources": [
     {
       "name": "生产环境",
-      "url": "http://localhost:5601",
+      "url": "https://logs.example.com",
       "user": "readonly",
-      "password": "替换为只读账号口令",
-      "index": "ucien-wms-server-prod2-*",
+      "password": "REPLACE_PASSWORD",
+      "index": "logs-*",
       "default_window": "3h",
+      "timeout": 30,
+      "verify_tls": true,
       "enabled": true
     }
   ]
 }
 ```
 
-支持旧版扁平单源配置，升级会保留已存在的 `config.local.json`。环境变量可以覆盖默认源对应字段，优先级高于文件。
+`--config` 优先于 `OSB_CONFIG`。从配置中心指定 `OSB_CONFIG` 后，接入命令也会带上绝对路径。其余环境变量只覆盖 MCP 进程中默认源的字段，未选定默认源时覆盖首项，不写回文件。
 
-| 变量 | 含义 |
-|---|---|
-| `OSB_CONFIG` | 配置文件路径 |
-| `OSB_URL` | Dashboards 地址 |
+| 环境变量 | 用途 |
+| --- | --- |
+| `OSB_CONFIG` | 本地配置文件路径 |
+| `OSB_URL` | Dashboards 基础地址 |
 | `OSB_USER`、`OSB_USERNAME` | 用户名 |
-| `OSB_PASS`、`OSB_PASSWORD` | 密码 |
-| `OSB_INDEX` | 索引 pattern |
-| `OSB_DEFAULT_WINDOW` | 默认时间窗 |
+| `OSB_PASS`、`OSB_PASSWORD` | 口令 |
+| `OSB_INDEX` | 索引模式 |
+| `OSB_DEFAULT_WINDOW` | 时间窗，例如 `30m`、`3h`、`7d` |
 | `OSB_TIMEOUT` | 请求超时秒数 |
-| `OSB_VERIFY_TLS` | TLS 验证，`false`、`0`、`no`、`off` 关闭 |
+| `OSB_VERIFY_TLS` | 默认校验证书，`false`、`0`、`no`、`off` 关闭 |
 
-配置中心在本机随机端口启动短时 HTTP 服务，只监听 `127.0.0.1`，关闭页面后空闲一段时间自动退出。MCP Server 使用 stdio，不向 stdout 输出日志。
+## 只读工具
 
-## MCP 工具
+| 工具 | 用途 |
+| --- | --- |
+| `list_sources` | 列出已启用的数据源及默认源 |
+| `search_logs` | Lucene 查询 |
+| `by_request_id` | 按 requestId 或 trace 查询调用链 |
+| `by_bill_no` | 按业务单号或任务号查询 |
+| `by_product_bin` | 按商品码、货位码查询 |
+| `recent_errors` | 查询最近 WARN、ERROR 和 HTTP 500 |
+| `http_5xx_summary` | 汇总 HTTP 500 及高频 URL |
 
-- `search_logs`：Lucene 查询
-- `by_request_id`：按 requestId 或 trace 查询调用链
-- `by_bill_no`：按业务单号或任务号查询
-- `by_product_bin`：按商品码和货位查询
-- `recent_errors`：查询最近 WARN、ERROR 和 HTTP 500
-- `http_5xx_summary`：统计 HTTP 500 并汇总高频 URL
-- `list_sources`：列出已启用数据源
+时间参数支持 `now`、`now-3h`、`today`、`yesterday`、`YYYY-MM-DD` 和 ISO 8601。日期按本机时区解释。
 
-时间参数支持 `now`、`now-3h`、`now-24h`、`today`、`yesterday`、`YYYY-MM-DD` 和 ISO8601。日期按本机时区解释。
+## 源码构建
 
-## Agent 配置
+需要 Go 1.22 或更新版本。配置编辑器使用 go-toml、hujson 和 go.yaml.in/yaml。Windows PowerShell 中运行以下命令。
 
-配置中心支持 Codex、Claude Code、OpenCode、Qoder、Qoder CN、WorkBuddy/CodeBuddy、Pi、DeepSeek Harness、Cursor、Trae、VS Code Copilot、Gemini CLI 和 Qwen Code。格式适配依据各客户端 MCP 配置结构，写入时保留其他配置项；Codex 使用 TOML，DeepSeek Harness 使用 patch YAML，其他客户端按其 JSON 格式处理。可安装到全局配置或当前项目。未知客户端可用一键复制的 Agent 提示词手动配置。
+```powershell
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+go test ./...
+go vet ./...
+go build -o build/dev/server/oslogs-mcp.exe ./cmd/oslogs-mcp
+go build -o build/dev/配置中心.exe ./cmd/oslogs-config
+.\build\dev\配置中心.exe --portable
+```
 
-## 发布
+`oslogs-mcp.exe --list-tools` 离线列出工具，`--selftest` 验证默认源的访问权限，`--version` 打印版本。省略参数时启动 stdio 服务，诊断信息发往 stderr。
 
-推送 `v*` 标签或在 GitHub Actions 手动运行，会构建 Windows x64 单包。`.github/workflows/release.yml` 仅使用 Go 工具链。
+GitHub Actions 根据 `vX.Y.Z` 标签或手动指定的版本构建 Windows x64 ZIP，运行测试、校验依赖并注入版本号。详见 [发行工作流](.github/workflows/release.yml)。
 
-## License
+## 许可证
 
-MIT
+[MIT](LICENSE)

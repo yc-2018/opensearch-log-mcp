@@ -1,147 +1,545 @@
-(() => {
-  "use strict";
-  const state = { page: "overview", config: { default_source: "", sources: [] }, configPath: "", runtime: { command: "oslogs-mcp.exe", args: [] }, agents: [], project: "", activeSource: 0, bootstrap: null };
-  const $ = (selector, root = document) => root.querySelector(selector);
-  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
-  const esc = (value) => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-  let toastTimer = null;
+"use strict";
+const $ = (id) => document.getElementById(id);
+const token = location.hash.slice(1) || sessionStorage.getItem("oslogs");
+if (token) sessionStorage.setItem("oslogs", token);
+history.replaceState(null, "", location.pathname);
+let state,
+  page = "agents",
+  scope = "global",
+  project = "",
+  current = 0,
+  primary = -1,
+  dirty = false,
+  timer;
+function el(tag, content, cls) {
+  const node = document.createElement(tag);
+  if (content != null) node.textContent = content;
+  if (cls) node.className = cls;
+  return node;
+}
+function toast(msg, failed = false) {
+  clearTimeout(timer);
+  const box = $("toast");
+  box.className = failed ? "error" : "";
+  box.textContent = msg;
+  box.hidden = false;
+  timer = setTimeout(() => (box.hidden = true), failed ? 6000 : 3000);
+}
+async function api(path, body) {
+  const opts = { headers: { Authorization: "Bearer " + token } };
+  if (body !== undefined) {
+    opts.method = "POST";
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  let res;
+  try {
+    res = await fetch("/api/" + path, opts);
+  } catch {
+    throw Error("本地服务连接已断开，请重新打开配置中心。");
+  }
+  if (res.status === 403) throw Error("此窗口已失效，请从配置中心重新打开。");
+  const data = await res.json();
+  if (!data.ok) throw Error(data.msg || "操作失败");
+  return data;
+}
+async function busy(button, fn) {
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    await fn();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+function navigate(next) {
+  if (!state) return;
+  page = next;
+  for (const btn of document.querySelectorAll("[data-page]")) {
+    const active = btn.dataset.page === page;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-current", active ? "page" : "false");
+    $(btn.dataset.page).hidden = !active;
+  }
+  heading();
+  window.scrollTo(0, 0);
+}
+function heading() {
+  const items = state.agents;
+  const count = items.filter(
+    (a) => a[scope + "_installed"] && !a[scope + "_mismatch"],
+  ).length;
+  const enabled = state.config.sources.filter((s) => s.enabled).length;
+  $("title").textContent = {
+    agents: "Agent 接入",
+    sources: "数据源",
+    guide: "使用指南",
+  }[page];
+  $("description").textContent = {
+    agents: `检测到 ${items.filter((a) => a.installed).length} 个客户端 · ${scope === "global" ? "全局" : "项目"}已接入 ${count} 个`,
+    sources: `共 ${state.config.sources.length} 个数据源 · 已启用 ${enabled} 个${dirty ? " · 更改未保存" : ""}`,
+    guide: "配置连接后，通过 Agent 查询 OpenSearch 日志。",
+  }[page];
+}
+for (const btn of document.querySelectorAll("[data-go],[data-page]"))
+  btn.onclick = () => navigate(btn.dataset.go || btn.dataset.page);
+function markDirty(changed) {
+  dirty = changed;
+  $("dirty").hidden = !changed;
+  heading();
+}
+window.addEventListener("beforeunload", (e) => {
+  if (dirty) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
+function confirmDiscard() {
+  return !dirty || confirm("数据源还有未保存的更改。确定放弃吗？");
+}
+function acceptConfig(data) {
+  Object.assign(state, data);
+  const cfg = state.config;
+  primary = cfg.sources.findIndex(
+    (s) =>
+      s.enabled && s.name.toLowerCase() === cfg.default_source.toLowerCase(),
+  );
+  current = Math.min(current, cfg.sources.length - 1);
+  $("firstRun").hidden = data.saved;
+  markDirty(false);
+  showSource(current);
+}
+async function load() {
+  if (!confirmDiscard()) return;
+  $("content").inert = true;
+  $("error").hidden = true;
+  try {
+    const data = await api(
+      "bootstrap" + (project ? "?project=" + encodeURIComponent(project) : ""),
+    );
+    state = data;
+    $("runtimeText").textContent = "本地服务运行中";
+    document.querySelector(".connection").classList.add("connected");
+    $("version").textContent = "v" + data.version;
+    $("configPath").textContent = data.config_path;
+    $("json").textContent = JSON.stringify(
+      { mcpServers: { oslogs: data.runtime } },
+      null,
+      2,
+    );
+    acceptConfig(data);
+    drawAgents();
+    navigate(page);
+    $("content").hidden = false;
+  } catch (err) {
+    $("error").textContent = err.message;
+    $("error").hidden = false;
+    $("runtimeText").textContent = "读取失败";
+    document.querySelector(".connection").classList.remove("connected");
+  } finally {
+    $("loading").hidden = true;
+    $("content").inert = false;
+  }
+}
+$("refreshButton").onclick = (e) => busy(e.currentTarget, load);
 
-  function notice(message, error = false) {
-    const node = $("#toast"); node.textContent = message || "";
-    node.className = "toast" + (error ? " error" : "") + (message ? " show" : "");
-    if (toastTimer) clearTimeout(toastTimer);
-    if (message) toastTimer = setTimeout(() => { node.className = "toast" + (error ? " error" : ""); }, 3300);
+const availableIcons = new Set(
+  "claude codebuddy codex cursor dsh gemini opencode pi qoder qodercn qwen trae vscode".split(
+    " ",
+  ),
+);
+function avatar(a) {
+  const box = el("div", a.name[0], "avatar");
+  const id = a.id === "claude-desktop" ? "claude" : a.id;
+  if (availableIcons.has(id)) {
+    const img = el("img");
+    img.src = "/icons/" + id + ".svg";
+    img.alt = "";
+    box.replaceChildren(img);
   }
-  function loading(visible) { $("#loading").classList.toggle("show", visible); }
-  async function request(path, options = {}) {
-    loading(true);
-    try {
-      const response = await fetch(path, { ...options, headers: { "Accept": "application/json", ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) } });
-      const text = await response.text(); let data;
-      try { data = text ? JSON.parse(text) : {}; } catch (_) { throw new Error(`服务返回了无效 JSON（HTTP ${response.status}）`); }
-      if (!response.ok || data.ok === false) throw new Error(data.msg || `请求失败（HTTP ${response.status}）`);
-      return data;
-    } finally { loading(false); }
+  return box;
+}
+const projectInput = () =>
+  $("projectPath")
+    .value.trim()
+    .replace(/^"(.*)"$/, "$1");
+function drawAgents() {
+  const local = scope === "project",
+    ready = !local || (!!project && projectInput() === project);
+  for (const id of ["global", "project"])
+    $(id).setAttribute("aria-pressed", String(id === scope));
+  $("projectBar").hidden = !local;
+  $("copyAgentPrompt").disabled = $("showAgentPrompt").disabled = !ready;
+  const grid = $("agentGrid");
+  grid.replaceChildren();
+  heading();
+  $("scopeNote").textContent = local
+    ? "项目配置使用本机路径。提交到版本库前，请检查是否适合团队共享。"
+    : "接入后请重新加载 Agent。移除仅删除所选配置中的 oslogs 条目。";
+  if (!ready) {
+    grid.append(
+      el("div", "选择项目文件夹，或输入完整路径并点击“应用”。", "empty"),
+    );
+    return;
   }
-  function setPage(page) {
-    state.page = page;
-    const meta = { overview: ["工作台", "总览"], sources: ["数据连接", "数据源"], agents: ["MCP 接入", "配置 Agent"] }[page] || ["工作台", "总览"];
-    $("#pageEyebrow").textContent = meta[0]; $("#pageTitle").textContent = meta[1];
-    $$(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.page === page));
-    $$(".page").forEach(section => section.classList.toggle("active", section.dataset.pageContent === page));
-    if (page === "sources") renderSources();
-    if (page === "agents" && !state.agents.length) scanAgents();
+  const query = $("agentFilter").value.trim().toLowerCase();
+  const key = scope + "_installed";
+  const rank = (a) => (a[key] ? 0 : a.installed ? 1 : 2);
+  const list = state.agents
+    .filter(
+      (a) =>
+        (!local || a.project_supported) &&
+        (a.name + " " + a.id).toLowerCase().includes(query),
+    )
+    .sort((a, b) => rank(a) - rank(b));
+  for (const a of list) {
+    const row = el("div", null, "row");
+    const details = el("div");
+    const path = a[scope + "_config"];
+    const installed = a[key];
+    const inherited = local && !installed && a.global_installed;
+    const mismatch = inherited ? a.global_mismatch : a[scope + "_mismatch"];
+    const problem = local
+      ? a.project_error || (!installed && a.error)
+      : a.error;
+    const note = el(
+      "small",
+      problem ||
+        (a.managed
+          ? "请在 DSH 的 Plugins 中管理"
+          : mismatch
+            ? inherited
+              ? "请在全局配置中核对 oslogs"
+              : "已有 oslogs 指向其他程序或参数 · " + path
+            : path),
+    );
+    note.title = note.textContent;
+    details.append(el("strong", a.name), note);
+    const status = problem
+      ? "配置异常"
+      : mismatch
+        ? "命令不同"
+        : installed
+          ? "已接入"
+          : inherited
+            ? "全局已接入"
+            : a.installed
+              ? "已检测"
+              : "未检测到";
+    const button = el(
+      "button",
+      a.managed
+        ? "插件管理"
+        : installed
+          ? "移除"
+          : inherited
+            ? "全局管理"
+            : "一键接入",
+      installed ? "" : "install",
+    );
+    button.title = path;
+    button.disabled = !!problem || inherited || a.managed;
+    button.onclick = () =>
+      busy(button, async () => {
+        const remove = installed;
+        const request = { id: a.id, scope, project: local ? project : "" };
+        const extra =
+          (a.id === "dsh" ? "\n将同步处理已有的 DSH 配置档。" : "") +
+          (mismatch
+            ? "\n这个同名条目的启动命令与当前版本不同。确认移除后，可重新接入新版。"
+            : "");
+        if (
+          remove &&
+          !confirm(
+            `从 ${a.name} 的${local ? "项目" : "全局"}配置移除 oslogs？\n${path}${extra}\n其他服务将保留。`,
+          )
+        )
+          return;
+        if (
+          !remove &&
+          (!a.installed || a.id === "dsh") &&
+          !confirm(
+            `将为 ${a.name} 添加 oslogs，保留已有服务。\n${path}${extra}`,
+          )
+        )
+          return;
+        await api("agents/" + (remove ? "uninstall" : "install"), request);
+        await scan(project);
+        toast(
+          remove
+            ? "已移除 oslogs，请重新加载 Agent"
+            : "已接入 " + a.name + "，请重新加载 Agent",
+        );
+      });
+    row.append(
+      avatar(a),
+      details,
+      el(
+        "span",
+        status,
+        "status " +
+          (problem || mismatch ? "warn" : installed || inherited ? "ok" : ""),
+      ),
+      button,
+    );
+    grid.append(row);
   }
-  function sourceTemplate(index) { return { name: `数据源 ${index + 1}`, url: "http://localhost:5601", user: "", password: "", index: "ucien-wms-server-prod2-*", default_window: "3h", timeout: 30, verify_tls: true, enabled: true }; }
-  function currentSource() { return state.config.sources[state.activeSource] || null; }
-  function isDefault(source) { return !!(state.config.default_source && source && source.name && state.config.default_source.toLowerCase() === source.name.toLowerCase()); }
-  function renderSources() {
-    if (!state.config.sources.length) state.config.sources = [sourceTemplate(0)];
-    state.activeSource = Math.max(0, Math.min(state.activeSource, state.config.sources.length - 1));
-    const active = currentSource(); const sources = state.config.sources;
-    $("#sourceListHint").textContent = `${sources.length} 个数据源 · ${sources.filter(source => source.enabled !== false).length} 个已启用`;
-    $("#sourceList").innerHTML = sources.map((source, index) => `<button type="button" class="source-item ${index === state.activeSource ? "active " : ""}${source.enabled === false ? "off" : "enabled"}" data-source-index="${index}"><span class="source-dot"></span><span><strong>${esc(source.name || `数据源 ${index + 1}`)}</strong><small>${esc(source.url || "未填写地址")}</small></span>${isDefault(source) ? '<span class="source-default">默认</span>' : ""}</button>`).join("");
-    $$(".source-item").forEach(button => button.addEventListener("click", () => { readSourceForm(); state.activeSource = Number(button.dataset.sourceIndex); renderSources(); }));
-    $("#sourceEditorTitle").textContent = `编辑 ${active.name || "数据源"}`;
-    $("#sourceName").value = active.name || ""; $("#sourceUrl").value = active.url || ""; $("#sourceIndex").value = active.index || "";
-    $("#sourceUser").value = active.user || ""; $("#sourcePassword").value = active.password || ""; $("#sourceWindow").value = active.default_window || "3h";
-    $("#sourceEnabled").checked = active.enabled !== false; $("#sourceDefault").checked = isDefault(active); $("#deleteSource").disabled = sources.length <= 1;
-    $("#sourceStatus").textContent = active.enabled === false ? "已停用" : "已启用"; $("#sourceStatus").className = "status-label" + (active.enabled === false ? "" : " ok");
+  if (!list.length)
+    grid.append(
+      el("div", "未找到匹配的 Agent。可以复制上方安装提示词。", "empty"),
+    );
+}
+let scanId = 0;
+async function scan(path) {
+  const id = ++scanId;
+  const data = await api("agents?project=" + encodeURIComponent(path));
+  if (id !== scanId) return;
+  project = path;
+  state.agents = data.agents;
+  drawAgents();
+}
+for (const id of ["global", "project"])
+  $(id).onclick = () => {
+    scope = id;
+    drawAgents();
+  };
+$("agentFilter").oninput = drawAgents;
+$("projectPath").oninput = drawAgents;
+$("projectPath").onkeydown = (e) => {
+  if (e.key === "Enter") $("applyProject").click();
+};
+$("applyProject").onclick = (e) =>
+  busy(e.currentTarget, async () => {
+    if (!projectInput()) throw Error("请先输入项目文件夹路径");
+    await scan(projectInput());
+  });
+$("chooseProject").onclick = (e) =>
+  busy(e.currentTarget, async () => {
+    const { path } = await api("choose", {});
+    if (!path) return;
+    $("projectPath").value = path;
+    drawAgents();
+    await scan(path);
+  });
+
+function promptText() {
+  const target =
+    scope === "global"
+      ? "当前用户的全局配置"
+      : `这个项目的配置（目录为 ${JSON.stringify(project)}）`;
+  return `请在你自己所在的 Agent 客户端中添加本机只读 OpenSearch 日志 MCP 服务 oslogs。只修改${target}。
+
+1. 确认当前客户端、版本和官方 MCP 配置方式，优先使用官方 CLI 或受支持的配置文件。若不支持本地 stdio、指定范围或无法访问此程序，请停止并说明原因，不要更改其他客户端或范围。
+2. 按本客户端格式添加以下服务。传输方式为 stdio，command 是可执行文件的绝对路径，args 是独立参数数组。将路径作为普通数据处理，不要通过 shell 拼接执行。
+${$("json").textContent}
+3. 修改前备份已有配置，保留其他服务、设置和注释。oslogs 已相同则跳过，同名但内容不同先征求我确认。不要读取、修改或输出 config.local.json 的内容，不要索取、复制或写入日志账号及口令。
+4. 通过 MCP tools/list 验证工具是否加载，可调用 list_sources 验证服务。若暂时只能用 --list-tools 检查程序，请告知我重启或重新加载的方法，并区分已完成与待验证的步骤。
+5. 告诉我修改的文件、验证结果以及如何仅移除 oslogs 回滚。`;
+}
+function preview() {
+  $("promptText").value = promptText();
+  $("copyResult").textContent = "";
+  $("promptModal").showModal();
+}
+async function copy(prompt) {
+  const value = prompt ? promptText() : $("json").textContent;
+  const modal = $("promptModal");
+  try {
+    await navigator.clipboard.writeText(value);
+    if (modal.open) $("copyResult").textContent = "已复制";
+    else toast(prompt ? "已复制安装提示词，粘贴给 Agent 即可" : "已复制 JSON");
+  } catch {
+    if (prompt) {
+      if (!modal.open) preview();
+      $("promptText").select();
+      $("copyResult").textContent = "请按 Ctrl+C 复制选中文本";
+    } else {
+      window.getSelection().selectAllChildren($("json"));
+      toast("请按 Ctrl+C 复制选中的 JSON");
+    }
   }
-  function readSourceForm() {
-    const source = currentSource(); if (!source) return;
-    const oldName = source.name;
-    source.name = $("#sourceName").value.trim() || oldName || `数据源 ${state.activeSource + 1}`;
-    source.url = $("#sourceUrl").value.trim(); source.index = $("#sourceIndex").value.trim(); source.user = $("#sourceUser").value.trim();
-    source.password = $("#sourcePassword").value; source.default_window = $("#sourceWindow").value.trim() || "3h"; source.enabled = $("#sourceEnabled").checked;
-    if (state.config.default_source && state.config.default_source.toLowerCase() === String(oldName || "").toLowerCase()) state.config.default_source = source.name;
-    if ($("#sourceDefault").checked) state.config.default_source = source.name;
-    else if (isDefault(source)) state.config.default_source = "";
+}
+$("showAgentPrompt").onclick = preview;
+$("closePrompt").onclick = () => $("promptModal").close();
+$("copyAgentPrompt").onclick = $("modalCopyPrompt").onclick = () => copy(true);
+$("copyJSON").onclick = () => copy(false);
+
+const fields = {
+  Name: "name",
+  Url: "url",
+  User: "user",
+  Password: "password",
+  Index: "index",
+  Window: "default_window",
+  Timeout: "timeout",
+  TLS: "verify_tls",
+  Enabled: "enabled",
+};
+const form = $("sourceForm");
+function sourceList() {
+  const list = $("sourceList");
+  list.replaceChildren();
+  state.config.sources.forEach((s, i) => {
+    const button = el(
+      "button",
+      null,
+      "source-item" + (i === current ? " active" : ""),
+    );
+    const name = el("div", s.name || "未命名");
+    name.append(el("small", s.index));
+    button.append(
+      name,
+      el("span", i === primary ? "默认" : s.enabled ? "启用" : "停用"),
+    );
+    button.onclick = () => showSource(i);
+    list.append(button);
+  });
+  $("deleteSource").disabled = state.config.sources.length === 1;
+}
+function showSource(i) {
+  current = i;
+  const s = state.config.sources[i];
+  for (const [id, k] of Object.entries(fields)) {
+    const input = $("source" + id);
+    if (input.type === "checkbox") input.checked = s[k];
+    else input.value = s[k];
   }
-  function sourcePayload(source) { return { name: source.name, url: source.url, user: source.user, password: source.password, index: source.index, default_window: source.default_window, timeout: Number(source.timeout) || 30, verify_tls: source.verify_tls !== false, enabled: source.enabled !== false }; }
-  async function saveConfig(showNotice = true) {
-    readSourceForm();
-    const result = await request("/api/config/save", { method: "POST", body: JSON.stringify({ config: { default_source: state.config.default_source || null, sources: state.config.sources.map(sourcePayload) } }) });
-    state.config = result.config || state.config; if (showNotice) notice(result.msg || "数据源已保存"); renderSources(); renderOverview();
+  $("sourceDefault").checked = primary === i;
+  $("sourceDefault").disabled = !s.enabled;
+  $("sourcePassword").placeholder =
+    state.keep[i] != null ? "留空保留已存口令" : "请输入口令";
+  $("forget").checked = !!s.forget;
+  $("forget").disabled = state.keep[i] == null;
+  $("sourceStatus").textContent = "";
+  sourceList();
+}
+form.oninput = (e) => {
+  const s = state.config.sources[current];
+  for (const [id, k] of Object.entries(fields)) {
+    const input = $("source" + id);
+    s[k] = input.type === "checkbox" ? input.checked : input.value;
   }
-  async function testSource() {
-    readSourceForm(); const source = currentSource(); if (!source) return;
-    $("#sourceStatus").textContent = "测试中…";
-    try {
-      const result = await request("/api/config/test", { method: "POST", body: JSON.stringify({ source: sourcePayload(source) }) });
-      $("#sourceStatus").textContent = result.msg || `连接成功${result.ms ? ` · ${result.ms} ms` : ""}`; $("#sourceStatus").className = "status-label ok"; notice(result.msg || "连接成功");
-    } catch (error) { $("#sourceStatus").textContent = "连接失败"; $("#sourceStatus").className = "status-label error"; notice(error.message, true); }
+  if (e.target === $("forget") && e.target.checked)
+    s.password = $("sourcePassword").value = "";
+  if (s.password) $("forget").checked = false;
+  s.forget = $("forget").checked;
+  $("sourceDefault").disabled = !s.enabled;
+  if (!s.enabled) $("sourceDefault").checked = false;
+  if ($("sourceDefault").checked) primary = current;
+  else if (primary === current) primary = -1;
+  $("sourceStatus").textContent = "";
+  markDirty(true);
+  sourceList();
+};
+$("addSource").onclick = () => {
+  const items = state.config.sources;
+  items.push({
+    name: "",
+    url: "",
+    user: "",
+    password: "",
+    index: "logs-*",
+    default_window: "3h",
+    timeout: 30,
+    verify_tls: true,
+    enabled: true,
+  });
+  state.keep.push(null);
+  markDirty(true);
+  showSource(items.length - 1);
+  $("sourceName").focus();
+};
+$("deleteSource").onclick = () => {
+  const items = state.config.sources;
+  if (
+    items.length < 2 ||
+    !confirm("删除这个数据源？点击“保存全部”后才会生效。")
+  )
+    return;
+  items.splice(current, 1);
+  state.keep.splice(current, 1);
+  if (current === primary) primary = -1;
+  else if (current < primary) primary--;
+  markDirty(true);
+  showSource(Math.min(current, items.length - 1));
+};
+function draft(test) {
+  const indexes = test ? [current] : state.config.sources.map((_, i) => i);
+  const sources = indexes.map((i) => {
+    const { forget, ...s } = state.config.sources[i];
+    for (const k of ["name", "index", "url", "default_window"])
+      s[k] = s[k].trim();
+    s.timeout = Number(s.timeout);
+    if (!Number.isInteger(s.timeout) || s.timeout < 1 || s.timeout > 3600)
+      throw Error((s.name || "未命名") + " 的超时须为 1 至 3600 秒的整数");
+    return s;
+  });
+  const keep = indexes.map((i) =>
+    state.config.sources[i].forget ? null : state.keep[i],
+  );
+  return {
+    config: {
+      sources,
+      default_source: test ? "" : sources[primary]?.name || "",
+    },
+    keep,
+    revision: state.revision,
+  };
+}
+async function submit(test) {
+  if (!form.reportValidity() || $("content").inert) return;
+  const label = $("sourceStatus");
+  label.className = "";
+  label.textContent = test ? "正在验证账号和索引访问权限…" : "正在保存…";
+  $("content").inert = true;
+  $("refreshButton").disabled = true;
+  try {
+    const data = await api("config/" + (test ? "test" : "save"), draft(test));
+    if (!test) acceptConfig(data);
+    label.className = "ok";
+    label.textContent = test
+      ? `连接成功，用时 ${data.ms} 毫秒`
+      : "已保存全部数据源，请重新加载 Agent 的 MCP 服务。";
+  } catch (err) {
+    label.className = "warn";
+    label.textContent = err.message;
+  } finally {
+    $("content").inert = false;
+    $("refreshButton").disabled = false;
   }
-  async function scanAgents() {
-    state.project = $("#projectPath").value.trim(); $("#scanText").textContent = "正在扫描…"; $("#scanDot").className = "dot";
-    try { const result = await request(`/api/agents?project=${encodeURIComponent(state.project)}`); state.agents = result.agents || []; renderAgents(); notice("Agent 状态已更新"); }
-    catch (error) { $("#scanText").textContent = "扫描失败"; $("#scanDot").className = "dot error"; notice(error.message, true); }
-  }
-  function renderAgents() {
-    const all = state.agents; const query = $("#agentFilter").value.trim().toLowerCase();
-    const agents = all.filter(agent => !query || `${agent.id} ${agent.name}`.toLowerCase().includes(query));
-    const installed = all.filter(agent => agent.global_installed || agent.project_installed).length;
-    $("#scanText").textContent = `${all.length} 个 Agent 已检查`; $("#scanDot").className = "dot ok";
-    $("#agentCountHint").textContent = `${installed} 个已接入 · ${all.filter(agent => agent.installed).length} 个已识别`;
-    const grid = $("#agentGrid"); if (!agents.length) { grid.innerHTML = '<div class="empty-state">没有匹配的 Agent</div>'; return; }
-    grid.innerHTML = agents.map(agent => {
-      const installedState = agent.global_installed ? "全局已安装" : (agent.project_installed ? "当前项目已安装" : "未安装");
-      const canProject = agent.project_supported !== false && state.project && !agent.global_installed;
-      const stateText = (agent.installed ? installedState : "未检测到客户端或配置目录") + (agent.global_installed && agent.project_supported !== false ? " · 项目安装已跳过" : "");
-      return `<article class="agent-card"><div class="agent-head"><div class="agent-id"><span class="agent-icon"><img src="/icons/${esc(agent.id)}.svg" alt=""></span><h4>${esc(agent.name)}</h4></div><span class="agent-badge ${agent.global_installed || agent.project_installed ? "installed" : (agent.installed ? "detected" : "")}">${agent.global_installed || agent.project_installed ? "已接入" : (agent.installed ? "已识别" : "未发现")}</span></div><div class="agent-path" title="${esc(agent.binary || agent.global_config || "")}">${esc(agent.binary || agent.global_config || "未找到配置路径")}</div><div class="agent-actions"><button class="button ${agent.global_installed ? "button-quiet" : "button-primary"} agent-global" data-agent="${esc(agent.id)}" ${!agent.installed && !agent.global_installed ? "disabled" : ""}>${agent.global_installed ? "卸载全局" : "全局安装"}</button><button class="button button-quiet agent-project" data-agent="${esc(agent.id)}" ${canProject ? "" : "disabled"}>${agent.project_installed ? "卸载项目" : "项目安装"}</button></div><div class="agent-state ${agent.global_installed || agent.project_installed ? "ok" : (!agent.installed ? "warn" : "")}">${esc(stateText)}</div></article>`;
-    }).join("");
-    $$(".agent-global", grid).forEach(button => button.addEventListener("click", () => agentAction(button.dataset.agent, "global")));
-    $$(".agent-project", grid).forEach(button => button.addEventListener("click", () => agentAction(button.dataset.agent, "project")));
-  }
-  async function agentAction(id, scope) {
-    const agent = state.agents.find(item => item.id === id); if (!agent) return;
-    const uninstall = scope === "global" ? agent.global_installed : agent.project_installed; const verb = uninstall ? "卸载" : "安装";
-    if (!window.confirm(`确认${verb} ${agent.name} 的 oslogs 配置吗？`)) return;
-    try { const endpoint = uninstall ? "/api/agents/uninstall" : "/api/agents/install"; const result = await request(endpoint, { method: "POST", body: JSON.stringify({ id, scope, project: state.project }) }); notice(result.msg || `${agent.name} 已${verb}`); await scanAgents(); }
-    catch (error) { notice(error.message, true); }
-  }
-  function runtimeCommand() { return { command: state.runtime && state.runtime.command || "oslogs-mcp.exe", args: Array.isArray(state.runtime && state.runtime.args) ? state.runtime.args : [] }; }
-  function buildPrompt() {
-    const runtime = runtimeCommand();
-    return `请帮我把名为 "oslogs" 的本地 MCP Server 添加到你自己的配置中。\n\n要求：\n1. 这是 stdio MCP。command 使用 ${JSON.stringify(runtime.command)}，args 使用 ${JSON.stringify(runtime.args)}。\n2. 先识别你当前 Agent 的官方 MCP 配置文件和字段格式。不要猜测格式，也不要覆盖整个配置文件。\n3. 只新增或更新 oslogs 这一项，保留其他 MCP、模型和设置。写入前先备份原文件，写回时保持 UTF-8 和原有格式。\n4. 不要把 OpenSearch 地址、账号或口令写进 MCP 配置。连接信息由 oslogs 同目录的 config.local.json 管理。\n5. 完成后告诉我实际修改的文件、使用的配置字段，并说明是否需要重启或重新加载 Agent。\n6. 最后用配置内容检查 oslogs 的 command、args 和 stdio 传输方式。若无法安全修改，请告诉我你需要的官方配置示例，不要删除已有设置。\n\n请现在执行配置并报告结果。`;
-  }
-  async function copyText(text) {
-    try { await navigator.clipboard.writeText(text); return true; }
-    catch (_) { const area = document.createElement("textarea"); area.value = text; document.body.appendChild(area); area.select(); const ok = document.execCommand("copy"); area.remove(); return ok; }
-  }
-  function openPrompt() { $("#promptText").value = buildPrompt(); $("#promptModal").hidden = false; $("#promptText").focus(); }
-  function closePrompt() { $("#promptModal").hidden = true; }
-  function renderOverview() {
-    const sources = state.config.sources || []; const enabled = sources.filter(source => source.enabled !== false);
-    const installed = state.agents.filter(agent => agent.global_installed || agent.project_installed).length;
-    $("#statSources").textContent = enabled.length; $("#statSourceNote").textContent = sources.length ? `${sources.length} 个已保存` : "还没有数据源";
-    $("#statAgents").textContent = installed; $("#statAgentNote").textContent = state.agents.length ? `${state.agents.length} 个 Agent 已扫描` : "打开 MCP 接入页扫描";
-    $("#statDefault").textContent = state.config.default_source || (enabled.length === 1 ? enabled[0].name : "未设置");
-    $("#checkSource").classList.toggle("done", enabled.length > 0); $("#checkSource").textContent = enabled.length > 0 ? "✓" : "1";
-    $("#checkAgent").classList.toggle("done", installed > 0); $("#checkAgent").textContent = installed > 0 ? "✓" : "2";
-  }
-  function bind() {
-    $$(".nav-item").forEach(button => button.addEventListener("click", () => setPage(button.dataset.page)));
-    $$('[data-go-page]').forEach(button => button.addEventListener("click", () => setPage(button.dataset.goPage)));
-    $("#quickAgentButton").addEventListener("click", () => setPage("agents")); $("#refreshButton").addEventListener("click", bootstrap);
-    $("#sourceForm").addEventListener("submit", event => { event.preventDefault(); saveConfig().catch(error => notice(error.message, true)); });
-    $("#saveSources").addEventListener("click", () => saveConfig().catch(error => notice(error.message, true)));
-    $("#testSource").addEventListener("click", testSource);
-    $("#addSource").addEventListener("click", () => { readSourceForm(); state.config.sources.push(sourceTemplate(state.config.sources.length)); state.activeSource = state.config.sources.length - 1; renderSources(); });
-    $("#deleteSource").addEventListener("click", () => { if (state.config.sources.length <= 1) return notice("至少保留一个数据源", true); readSourceForm(); const removed = currentSource(); if (!window.confirm(`确认删除 ${removed.name || "这个数据源"}？`)) return; const wasDefault = isDefault(removed); state.config.sources.splice(state.activeSource, 1); if (wasDefault) state.config.default_source = ""; state.activeSource = Math.max(0, state.activeSource - 1); renderSources(); });
-    $("#scanAgents").addEventListener("click", scanAgents); $("#clearProject").addEventListener("click", () => { $("#projectPath").value = ""; scanAgents(); });
-    $("#projectPath").addEventListener("change", scanAgents); $("#agentFilter").addEventListener("input", renderAgents);
-    $("#copyAgentPrompt").addEventListener("click", async () => { const ok = await copyText(buildPrompt()); notice(ok ? "安装提示词已复制" : "复制失败，请点击查看内容", !ok); if (!ok) openPrompt(); });
-    $("#showAgentPrompt").addEventListener("click", openPrompt); $("#closePrompt").addEventListener("click", closePrompt); $("#modalClosePrompt").addEventListener("click", closePrompt);
-    $("#modalCopyPrompt").addEventListener("click", async () => { const ok = await copyText($("#promptText").value); notice(ok ? "已复制到剪贴板" : "复制失败", !ok); });
-    $("#promptModal").addEventListener("click", event => { if (event.target === $("#promptModal")) closePrompt(); });
-  }
-  async function bootstrap() {
-    try {
-      const data = await request("/api/bootstrap"); state.bootstrap = data; state.config = data.config || state.config; state.configPath = data.config_path || ""; state.runtime = data.runtime || state.runtime; state.agents = data.agents || [];
-      $("#runtimeDot").className = "dot ok"; $("#runtimeText").textContent = "本地服务已连接"; $("#versionText").textContent = data.version ? `v${data.version}` : ""; $("#configPath").textContent = state.configPath || "由服务决定";
-      renderOverview(); renderSources(); renderAgents();
-    } catch (error) { $("#runtimeDot").className = "dot error"; $("#runtimeText").textContent = "本地服务未连接"; notice(error.message, true); }
-  }
-  bind(); bootstrap();
-})();
+}
+form.onsubmit = (e) => {
+  e.preventDefault();
+  submit(false);
+};
+$("testSource").onclick = () => submit(true);
+$("update").onclick = (e) =>
+  busy(e.currentTarget, async () => {
+    if (!state) throw Error("请等待配置加载完成");
+    const { latest } = await api("update");
+    const newer =
+      latest
+        .replace(/^v/, "")
+        .localeCompare(state.version, undefined, { numeric: true }) > 0;
+    $("updateText").textContent = newer
+      ? "有可用更新 " + latest
+      : `当前版本 v${state.version}，已是最新版本。`;
+    $("updates").showModal();
+  });
+$("dismiss").onclick = () => $("updates").close();
+$("quit").onclick = (e) =>
+  busy(e.currentTarget, async () => {
+    if (!confirmDiscard()) return;
+    await api("quit", {});
+    dirty = false;
+    sessionStorage.removeItem("oslogs");
+    const done = el("div", null, "empty");
+    done.append(
+      el("h2", "配置中心已退出"),
+      el("p", "可以关闭此窗口。已配置的 Agent 可继续使用 oslogs。"),
+    );
+    document.body.replaceChildren(done);
+  });
+load();

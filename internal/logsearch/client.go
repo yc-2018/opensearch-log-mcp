@@ -25,29 +25,30 @@ type Client struct {
 
 func NewClient(source config.Source) *Client {
 	jar, _ := cookiejar.New(nil)
-	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
-	if !source.VerifyTLS {
-		tlsConfig.InsecureSkipVerify = true // matches OSB_VERIFY_TLS=false behavior
-	}
-	transport := &http.Transport{TLSClientConfig: tlsConfig}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: !source.VerifyTLS}
 	timeout := time.Duration(source.Timeout) * time.Second
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
 	return &Client{
 		config: source,
-		http:   &http.Client{Jar: jar, Transport: transport, Timeout: timeout},
+		http: &http.Client{
+			Jar: jar, Transport: transport, Timeout: timeout,
+			// A 307/308 redirect would otherwise forward the login payload.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 	}
 }
 
-func (c *Client) post(ctxRequest func(string, []byte) (*http.Request, error), endpoint string, payload any) (int, []byte, error) {
+func (c *Client) post(endpoint string, payload any) (int, []byte, error) {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return 0, nil, err
 	}
-	req, err := ctxRequest(endpoint, data)
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(data))
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, fmt.Errorf("invalid Dashboards URL")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("osd-xsrf", "true")
@@ -56,6 +57,10 @@ func (c *Client) post(ctxRequest func(string, []byte) (*http.Request, error), en
 		return 0, nil, err
 	}
 	defer resp.Body.Close()
+	// Error bodies can include echoed requests, credentials and internal data.
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, nil, nil
+	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return resp.StatusCode, nil, err
@@ -63,15 +68,15 @@ func (c *Client) post(ctxRequest func(string, []byte) (*http.Request, error), en
 	return resp.StatusCode, body, nil
 }
 
-func requestFactory(endpoint string, data []byte) (*http.Request, error) {
-	return http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(data))
-}
-
 func (c *Client) login() error {
 	if c.config.User == "" || c.config.Password == "" {
 		return fmt.Errorf("OpenSearch credentials missing: set OSB_USER/OSB_PASS or config.local.json")
 	}
-	status, body, err := c.post(requestFactory, strings.TrimRight(c.config.URL, "/")+"/auth/login", map[string]string{
+	base, err := url.Parse(c.config.URL)
+	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
+		return fmt.Errorf("invalid Dashboards URL: expected an HTTP(S) base address without credentials, query or fragment")
+	}
+	status, _, err := c.post(strings.TrimRight(c.config.URL, "/")+"/auth/login", map[string]string{
 		"username": c.config.User,
 		"password": c.config.Password,
 	})
@@ -79,13 +84,28 @@ func (c *Client) login() error {
 		return fmt.Errorf("login failed: %w", err)
 	}
 	if status != http.StatusOK {
-		return fmt.Errorf("login failed HTTP %d: %s", status, truncateBytes(body, 200))
+		return fmt.Errorf("login failed HTTP %d", status)
 	}
 	c.loggedIn = true
 	return nil
 }
 
+// TestConnection checks index access without returning any log content.
+func (c *Client) TestConnection() error {
+	result, err := c.Search(c.config.Index, map[string]any{"size": 0, "track_total_hits": false, "query": map[string]any{"match_all": map[string]any{}}})
+	if err != nil {
+		return err
+	}
+	if _, ok := result["hits"].(map[string]any); !ok {
+		return fmt.Errorf("未收到有效的 OpenSearch 查询结果")
+	}
+	return nil
+}
+
 func (c *Client) Search(index string, dsl map[string]any) (map[string]any, error) {
+	if err := config.ValidateIndex(index); err != nil {
+		return nil, err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.loggedIn {
@@ -96,32 +116,27 @@ func (c *Client) Search(index string, dsl map[string]any) (map[string]any, error
 	encodedIndex := strings.ReplaceAll(url.QueryEscape(index+"/_search"), "+", "%20")
 	endpoint := strings.TrimRight(c.config.URL, "/") + "/api/console/proxy?path=" + encodedIndex + "&method=POST"
 	for attempt := 1; attempt <= 2; attempt++ {
-		status, body, err := c.post(requestFactory, endpoint, dsl)
+		status, body, err := c.post(endpoint, dsl)
 		if err != nil {
 			return nil, fmt.Errorf("search request failed: %w", err)
 		}
-		if (status == http.StatusUnauthorized || status == http.StatusForbidden) && attempt == 1 {
+		if status == http.StatusUnauthorized || status == http.StatusForbidden {
 			c.loggedIn = false
-			if err := c.login(); err != nil {
-				return nil, err
+			if attempt == 1 {
+				if err := c.login(); err != nil {
+					return nil, err
+				}
+				continue
 			}
-			continue
 		}
 		if status != http.StatusOK {
-			return nil, fmt.Errorf("search failed HTTP %d: %s", status, truncateBytes(body, 400))
+			return nil, fmt.Errorf("search failed HTTP %d", status)
 		}
 		var response map[string]any
-		if err := json.Unmarshal(body, &response); err != nil {
+		if err := decodeObject(body, &response); err != nil {
 			return nil, fmt.Errorf("invalid search response JSON: %w", err)
 		}
 		return response, nil
 	}
 	return nil, fmt.Errorf("search failed after re-auth")
-}
-
-func truncateBytes(text []byte, max int) string {
-	if len(text) <= max {
-		return string(text)
-	}
-	return string(text[:max])
 }

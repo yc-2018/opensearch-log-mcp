@@ -38,3 +38,39 @@ func TestLoadMultiSourceAndResolve(t *testing.T) {
 		t.Fatal("disabled source was available")
 	}
 }
+
+func TestReadBOMDefaultsAndDisabledSource(t *testing.T) {
+	cfg, err := Decode([]byte("\xef\xbb\xbf" + `{"sources":[{"timeout":"8"},{"name":"自定义","enabled":false,"verify_tls":false}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Sources) != 2 || cfg.Sources[0].Name != "source1" || cfg.Sources[0].Timeout != 8 || !cfg.Sources[0].VerifyTLS || cfg.Sources[1].Enabled || cfg.Sources[1].VerifyTLS {
+		t.Fatalf("defaults: %+v", cfg)
+	}
+}
+
+func TestInvalidSaveLeavesFileUnchanged(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.local.json")
+	base := DefaultSource()
+	if err := Save(path, Config{Sources: []Source{base}}); err != nil {
+		t.Fatal(err)
+	}
+	other := base
+	other.Name = "DEFAULT"
+	if Save(path, Config{Sources: []Source{base, other}}) == nil {
+		t.Error("duplicate names allowed")
+	}
+	other.Name = "停用"
+	other.Enabled = false
+	if Save(path, Config{Sources: []Source{base, other}, DefaultSource: other.Name}) == nil {
+		t.Error("disabled default accepted")
+	}
+	other.URL = "http://example.invalid?token=sample"
+	if Save(path, Config{Sources: []Source{other}}) == nil {
+		t.Error("query accepted")
+	}
+	cfg, err := ReadFile(path)
+	if err != nil || len(cfg.Sources) != 1 || cfg.Sources[0] != base {
+		t.Fatal("original changed after invalid saves")
+	}
+}

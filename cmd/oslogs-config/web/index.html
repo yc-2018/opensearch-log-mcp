@@ -1,102 +1,364 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>OpenSearch 日志 MCP</title>
-  <link rel="stylesheet" href="app.css">
-</head>
-<body>
-  <div class="app-shell">
-    <aside class="sidebar">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>OpenSearch 日志 MCP · 配置中心</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="app.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-stack" viewBox="0 0 24 24">
+        <path d="m12 3 10 5-10 5L2 8z M2 12l10 5 10-5 M2 16l10 5 10-5" />
+      </symbol>
+      <symbol id="i-agents" viewBox="0 0 24 24">
+        <path
+          d="M8 4H4v6h6V4H8ZM16 4h4v6h-6V4h2ZM8 14H4v6h6v-6H8ZM17 14v6m-3-3h6"
+        />
+      </symbol>
+      <symbol id="i-db" viewBox="0 0 24 24">
+        <path
+          d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 1 0 16 0V6M4 12c0 4 16 4 16 0"
+        />
+      </symbol>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" />
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6" />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <path
+          d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM15 5V4q0-1-2-1H5q-2 0-2 2v8q0 2 2 2"
+        />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <path d="M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0Zm-2 5 6 6" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path d="M2 7q0-2 2-2h5l2 3h9q2 0 2 2v8q0 2-2 2H4q-2 0-2-2Z" />
+      </symbol>
+      <symbol id="i-add" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="m4 12 5 5L20 6" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M6 18 18 6" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <path d="M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0ZM12 11v5M12 8v.2" />
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 24 24">
+        <path d="M14 4h6v6m0-6L10 14m0-9H6q-2 0-2 2v11q0 2 2 2h11q2 0 2-2v-4" />
+      </symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24">
+        <path
+          d="M5 4h14q2 0 2 2v10q0 2-2 2H9l-5 3v-3q-1 0-1-2V6q0-2 2-2ZM8 10h8M8 14h4"
+        />
+      </symbol>
+      <symbol id="i-power" viewBox="0 0 24 24">
+        <path d="M12 2v10M6 5a9 9 0 1 0 12 0" />
+      </symbol>
+      <symbol id="i-plug" viewBox="0 0 24 24">
+        <path d="m13 5 6 6-6 6a4.3 4.3 0 0 1-6-6zM14 6l4-4m0 8 4-4M7 17l-5 5" />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24">
+        <path d="M5 12h14m-6-6 6 6-6 6" />
+      </symbol>
+    </svg>
+    <aside>
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">OS</div>
-        <div>
-          <div class="brand-name">OpenSearch 日志</div>
-          <div class="brand-subtitle">MCP 配置中心</div>
-        </div>
+        <img src="mark.svg" alt="" />
+        <div><b>OpenSearch</b><small>日志 MCP 配置中心</small></div>
       </div>
-      <nav class="nav" aria-label="主导航">
-        <button class="nav-item active" type="button" data-page="overview"><span class="nav-icon">⌂</span><span>总览</span></button>
-        <button class="nav-item" type="button" data-page="sources"><span class="nav-icon">◈</span><span>数据源</span></button>
-        <button class="nav-item" type="button" data-page="agents"><span class="nav-icon">◎</span><span>MCP 接入</span></button>
+      <nav aria-label="主导航">
+        <button data-page="agents" class="active">
+          <svg aria-hidden="true"><use href="#i-agents" /></svg>Agent 接入
+        </button>
+        <button data-page="sources">
+          <svg aria-hidden="true"><use href="#i-db" /></svg>数据源<span
+            id="dirty"
+            hidden
+            >未保存</span
+          >
+        </button>
+        <button data-page="guide">
+          <svg aria-hidden="true"><use href="#i-book" /></svg>使用指南
+        </button>
       </nav>
-      <div class="sidebar-footer">
-        <div class="runtime-badge"><span class="dot" id="runtimeDot"></span><span id="runtimeText">正在连接本地服务</span></div>
-        <div class="version" id="versionText">v—</div>
+      <div class="sidefoot">
+        <div class="connection">
+          <i></i><span id="runtimeText">正在读取配置</span
+          ><span id="version"></span>
+        </div>
+        <button id="update">
+          <svg aria-hidden="true"><use href="#i-refresh" /></svg>检查更新
+        </button>
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href="https://github.com/yc-2018/opensearch-log-mcp/issues/new"
+          ><svg aria-hidden="true"><use href="#i-chat" /></svg>问题反馈<svg
+            aria-hidden="true"
+          >
+            <use href="#i-link" /></svg
+        ></a>
+        <button id="quit">
+          <svg aria-hidden="true"><use href="#i-power" /></svg>退出配置中心
+        </button>
       </div>
     </aside>
-
-    <main class="main-content">
-      <header class="topbar">
+    <main>
+      <header>
         <div>
-          <div class="eyebrow" id="pageEyebrow">工作台</div>
-          <h1 id="pageTitle">总览</h1>
+          <h1 id="title">Agent 接入</h1>
+          <p id="description">管理本机 Agent 的日志查询配置。</p>
         </div>
-        <div class="topbar-actions">
-          <button class="icon-button" id="refreshButton" type="button" title="重新读取状态" aria-label="重新读取状态">↻</button>
-          <button class="button button-primary" id="quickAgentButton" type="button"><span>＋</span> 配置 Agent</button>
-        </div>
+        <button id="refreshButton">
+          <svg aria-hidden="true"><use href="#i-refresh" /></svg>刷新
+        </button>
       </header>
-
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
-      <div id="loading" class="loading-bar" aria-hidden="true"><span></span></div>
-
-      <section class="page active" id="page-overview" data-page-content="overview">
-        <div class="hero-card">
-          <div class="hero-copy">
-            <div class="pill pill-blue">本机 MCP 服务</div>
-            <h2>让 Agent 直接读懂 OpenSearch 日志</h2>
-            <p>先配置一个或多个日志数据源，再把 oslogs 安装到你正在使用的 Agent。配置中心会保留其他 MCP，不会覆盖已有设置。</p>
-            <div class="hero-actions">
-              <button class="button button-primary" type="button" data-go-page="sources">配置数据源 <span>→</span></button>
-              <button class="button button-quiet" type="button" data-go-page="agents">选择 Agent</button>
+      <div id="error" role="alert" hidden></div>
+      <div id="loading">正在读取本机配置…</div>
+      <div id="content" hidden>
+        <section id="agents">
+          <div class="banner">
+            <div>
+              <h2>其他 Agent 接入</h2>
+              <p>将提示词发给你的 Agent，由它按自身格式添加 oslogs。</p>
+              <div class="actions">
+                <button class="primary" id="copyAgentPrompt">
+                  <svg aria-hidden="true"><use href="#i-copy" /></svg
+                  >复制安装提示词</button
+                ><button id="showAgentPrompt">预览</button>
+              </div>
             </div>
+            <img src="bridge.svg" alt="" />
           </div>
-          <div class="hero-orb" aria-hidden="true"><span>⌁</span><i></i><b></b></div>
-        </div>
-        <div class="stats-grid">
-          <article class="stat-card"><div class="stat-label">已启用数据源</div><div class="stat-value" id="statSources">—</div><div class="stat-note" id="statSourceNote">等待读取</div></article>
-          <article class="stat-card"><div class="stat-label">已接入 Agent</div><div class="stat-value" id="statAgents">—</div><div class="stat-note" id="statAgentNote">等待扫描</div></article>
-          <article class="stat-card"><div class="stat-label">默认数据源</div><div class="stat-value stat-value-name" id="statDefault">—</div><div class="stat-note">未指定 source 时使用</div></article>
-        </div>
-        <div class="overview-grid">
-          <article class="panel checklist-panel">
-            <div class="panel-heading"><div><h3>开始使用</h3><p>完成下面两步，Agent 就能查询日志。</p></div><span class="panel-mark">01</span></div>
-            <div class="checklist">
-              <button class="check-row" type="button" data-go-page="sources"><span class="check-number" id="checkSource">1</span><span><strong>添加日志数据源</strong><small>填写 Dashboards 地址、账号和索引 pattern</small></span><span class="row-arrow">→</span></button>
-              <button class="check-row" type="button" data-go-page="agents"><span class="check-number" id="checkAgent">2</span><span><strong>连接一个 Agent</strong><small>一键写入配置，或复制提示词给未知 Agent</small></span><span class="row-arrow">→</span></button>
+          <div class="between" id="firstRun" hidden>
+            <span>首次使用，请先保存一个可查询的数据源。</span
+            ><button data-go="sources">
+              配置数据源 <svg aria-hidden="true"><use href="#i-arrow" /></svg>
+            </button>
+          </div>
+          <div class="bar">
+            <div class="seg">
+              <button id="global" aria-pressed="true">全局</button
+              ><button id="project" aria-pressed="false">当前项目</button>
+            </div>
+            <label class="search"
+              ><svg aria-hidden="true"><use href="#i-search" /></svg
+              ><input
+                type="search"
+                id="agentFilter"
+                aria-label="搜索 Agent"
+                placeholder="搜索 Agent"
+            /></label>
+          </div>
+          <div id="projectBar" hidden>
+            <input
+              id="projectPath"
+              placeholder="输入项目文件夹的完整路径"
+              aria-label="项目文件夹"
+            />
+            <button id="chooseProject">
+              <svg aria-hidden="true"><use href="#i-folder" /></svg
+              >选择文件夹</button
+            ><button id="applyProject">应用</button>
+          </div>
+          <div id="agentGrid"></div>
+          <p class="note" id="scopeNote"></p>
+        </section>
+        <section id="sources" hidden>
+          <div class="layout">
+            <div>
+              <button id="addSource">
+                <svg aria-hidden="true"><use href="#i-add" /></svg>新建数据源
+              </button>
+              <div id="sourceList"></div>
+            </div>
+            <form id="sourceForm" autocomplete="off">
+              <div class="between">
+                <h2>连接设置</h2>
+                <label class="toggle"
+                  ><input id="sourceEnabled" type="checkbox" />启用</label
+                >
+              </div>
+              <div class="fields">
+                <label class="wide"
+                  >数据源名称<input
+                    id="sourceName"
+                    required
+                    placeholder="例如，仓储生产环境"
+                /></label>
+                <label class="wide"
+                  >Dashboards 地址<input
+                    id="sourceUrl"
+                    required
+                    type="url"
+                    placeholder="https://logs.example.com"
+                /></label>
+                <label
+                  >只读账号<input
+                    id="sourceUser"
+                    autocomplete="off"
+                    placeholder="readonly"
+                /></label>
+                <label
+                  >口令<input
+                    id="sourcePassword"
+                    type="password"
+                    autocomplete="new-password"
+                /></label>
+                <label
+                  >索引模式<input
+                    id="sourceIndex"
+                    required
+                    placeholder="logs-*"
+                /></label>
+                <label
+                  >默认时间窗<input
+                    id="sourceWindow"
+                    required
+                    placeholder="3h"
+                    list="windows"
+                  /><datalist id="windows">
+                    <option>30m</option>
+                    <option>1h</option>
+                    <option>3h</option>
+                    <option>24h</option>
+                    <option>7d</option>
+                  </datalist></label
+                >
+              </div>
+              <label class="check"
+                ><input
+                  id="sourceDefault"
+                  type="checkbox"
+                />设为默认数据源</label
+              >
+              <details>
+                <summary>高级设置</summary>
+                <div class="fields">
+                  <label
+                    >请求超时（秒）<input
+                      type="number"
+                      min="1"
+                      max="3600"
+                      id="sourceTimeout"
+                      required
+                  /></label>
+                  <label class="check"
+                    ><input type="checkbox" id="sourceTLS" />校验 TLS
+                    证书</label
+                  >
+                </div>
+                <label class="check"
+                  ><input type="checkbox" id="forget" />清除已保存的口令</label
+                >
+              </details>
+              <div id="sourceStatus" role="status"></div>
+              <div class="actions">
+                <button class="primary" id="saveSources">保存全部</button
+                ><button type="button" id="testSource">
+                  <svg aria-hidden="true"><use href="#i-plug" /></svg
+                  >测试连接</button
+                ><button type="button" id="deleteSource">删除</button>
+              </div>
+            </form>
+          </div>
+          <p class="note">
+            口令以明文保存在本机配置文件中。修改后请重新加载 Agent 的 MCP 服务。
+          </p>
+          <code id="configPath"></code>
+        </section>
+        <section id="guide" hidden>
+          <article>
+            <h2>首次使用</h2>
+            <ol>
+              <li>填写数据源并测试连接，保存后启用只读查询。</li>
+              <li>
+                选择 Agent 和配置范围。其他客户端可用安装提示词或下方的通用
+                JSON。
+              </li>
+              <li>
+                重启 Agent，在工具列表确认 oslogs
+                已加载。可以先问它“有哪些可用的数据源？”
+              </li>
+            </ol>
+            <div class="actions">
+              <button data-go="sources">配置数据源</button
+              ><button data-go="agents">
+                接入 Agent <svg aria-hidden="true"><use href="#i-arrow" /></svg>
+              </button>
             </div>
           </article>
-          <article class="panel tools-panel"><div class="panel-heading"><div><h3>可用工具</h3><p>安装完成后，Agent 会看到这些查询能力。</p></div><span class="panel-mark warm">02</span></div><div class="tool-list"><div><b>search_logs</b><span>自由 Lucene 查询</span></div><div><b>by_request_id</b><span>按 requestId 拉取全链路</span></div><div><b>recent_errors</b><span>定位最近错误和 500</span></div><div><b>by_bill_no</b><span>按单号、任务号检索</span></div></div></article>
-        </div>
-      </section>
-
-      <section class="page" id="page-sources" data-page-content="sources">
-        <div class="page-intro"><div><div class="pill pill-blue">数据连接</div><h2>管理日志数据源</h2><p>可以保存多个项目或环境。启用的数据源才会提供给 Agent，默认源用于没有指定 <code>source</code> 的查询。</p></div><button class="button button-primary" id="saveSources" type="button">保存全部</button></div>
-        <div class="sources-layout">
-          <div class="panel source-list-panel"><div class="panel-heading"><div><h3>数据源列表</h3><p id="sourceListHint">加载中…</p></div><button class="small-button" id="addSource" type="button">＋ 新建</button></div><div class="source-list" id="sourceList"></div></div>
-          <div class="panel source-editor-panel"><div class="panel-heading"><div><h3 id="sourceEditorTitle">编辑数据源</h3><p>口令只保存在本机配置文件中。</p></div><span id="sourceStatus" class="status-label">—</span></div><form id="sourceForm" class="source-form">
-            <div class="form-grid"><label class="field"><span>显示名称</span><input id="sourceName" required placeholder="例如：生产环境" autocomplete="off"></label><label class="field"><span>Dashboards 地址</span><input id="sourceUrl" required placeholder="http://localhost:5601" autocomplete="url"></label><label class="field field-wide"><span>索引 pattern</span><input id="sourceIndex" required placeholder="ucien-wms-server-prod2-*" autocomplete="off"></label><label class="field"><span>账号</span><input id="sourceUser" placeholder="readonly" autocomplete="username"></label><label class="field"><span>口令</span><input id="sourcePassword" type="password" placeholder="输入 OpenSearch 口令" autocomplete="current-password"></label><label class="field"><span>默认时间窗</span><input id="sourceWindow" placeholder="3h" autocomplete="off"></label></div>
-            <div class="form-options"><label class="switch-line"><input id="sourceEnabled" type="checkbox"><span class="switch"></span><span>启用这个数据源</span></label><label class="switch-line"><input id="sourceDefault" type="checkbox"><span class="switch"></span><span>设为默认数据源</span></label></div>
-            <div class="form-actions"><button class="button button-primary" type="submit">应用修改</button><button class="button button-quiet" id="testSource" type="button">测试连接</button><button class="text-button danger" id="deleteSource" type="button">删除数据源</button></div>
-          </form></div>
-        </div>
-        <div class="notice-box"><span class="notice-icon">i</span><div><strong>配置优先级</strong><p>环境变量（OSB_URL、OSB_USER、OSB_PASS 等）会覆盖默认数据源中的对应字段。配置文件位置 <code id="configPath">—</code></p></div></div>
-      </section>
-
-      <section class="page" id="page-agents" data-page-content="agents">
-        <div class="page-intro agents-intro"><div><div class="pill pill-purple">安装 MCP</div><h2>把 oslogs 接入你的 Agent</h2><p>自动识别本机已安装的 Agent。全局安装对所有项目生效，项目安装只写入当前项目。</p></div><div class="scan-indicator"><span class="dot" id="scanDot"></span><span id="scanText">等待扫描</span></div></div>
-        <div class="project-bar panel"><div class="project-heading"><div class="folder-icon">⌂</div><div><strong>项目安装目录</strong><span>可选。用于仅对某个项目启用 MCP。</span></div></div><div class="project-input-wrap"><input id="projectPath" type="text" placeholder="留空表示只管理全局配置" autocomplete="off"><button class="small-button" id="scanAgents" type="button">重新扫描</button><button class="small-button ghost" id="clearProject" type="button">清除</button></div></div>
-        <div class="agent-toolbar"><div><h3>可配置的 Agent</h3><p id="agentCountHint">—</p></div><div class="filter-wrap"><span>⌕</span><input id="agentFilter" type="search" placeholder="筛选 Agent" autocomplete="off"></div></div>
-        <div class="agent-grid" id="agentGrid"></div>
-        <article class="panel unknown-agent-panel"><div class="unknown-copy"><div class="pill pill-warm">找不到你的 Agent？</div><h3>复制安装提示词，让 Agent 自己完成配置</h3><p>把一段完整说明交给任何支持文件操作的 Agent。它会先识别自己的配置格式，再安全地添加 oslogs，并告诉你重启或验证方法。</p><div class="unknown-actions"><button class="button button-primary" id="copyAgentPrompt" type="button">复制安装提示词</button><button class="button button-quiet" id="showAgentPrompt" type="button">查看内容</button></div></div><div class="unknown-code"><div class="code-label">提示词包含</div><ul><li>本机 MCP 命令与参数</li><li>保留已有服务器配置</li><li>验证与回滚说明</li></ul></div></article>
-      </section>
+          <article>
+            <div class="between">
+              <h2>通用 stdio 配置</h2>
+              <button id="copyJSON">
+                <svg aria-hidden="true"><use href="#i-copy" /></svg>复制 JSON
+              </button>
+            </div>
+            <pre id="json"></pre>
+            <p>
+              请按客户端格式合并 oslogs
+              条目，保留已有服务器。项目文件中的绝对路径仅适用于这台电脑。
+            </p>
+          </article>
+          <article>
+            <h2>只读工具</h2>
+            <dl>
+              <dt>list_sources</dt>
+              <dd>已启用的数据源与默认源</dd>
+              <dt>search_logs</dt>
+              <dd>用 Lucene 语法检索日志</dd>
+              <dt>by_request_id</dt>
+              <dd>按请求 ID 跟踪调用链</dd>
+              <dt>by_bill_no</dt>
+              <dd>按业务单号或任务号查询</dd>
+              <dt>by_product_bin</dt>
+              <dd>按商品码、货位码查询</dd>
+              <dt>recent_errors</dt>
+              <dd>查找近期错误和警告</dd>
+              <dt>http_5xx_summary</dt>
+              <dd>汇总 HTTP 500 和高频 URL</dd>
+            </dl>
+          </article>
+        </section>
+      </div>
     </main>
-  </div>
-
-  <div class="modal-backdrop" id="promptModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="promptTitle"><div class="modal-header"><div><div class="pill pill-warm">可复制内容</div><h2 id="promptTitle">未知 Agent 安装提示词</h2></div><button class="icon-button" id="closePrompt" type="button" aria-label="关闭">×</button></div><p class="modal-lead">复制下面的内容，发送给你正在使用的 Agent。</p><textarea id="promptText" readonly spellcheck="false"></textarea><div class="modal-actions"><button class="button button-primary" id="modalCopyPrompt" type="button">复制到剪贴板</button><button class="button button-quiet" id="modalClosePrompt" type="button">关闭</button></div></div></div>
-  <script src="app.js"></script>
-</body>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="promptModal">
+      <div class="between">
+        <h2>安装提示词</h2>
+        <button id="closePrompt" aria-label="关闭">
+          <svg aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <textarea id="promptText" spellcheck="false" readonly></textarea>
+      <div class="actions">
+        <button class="primary" id="modalCopyPrompt">
+          <svg aria-hidden="true"><use href="#i-copy" /></svg
+          >复制安装提示词</button
+        ><span id="copyResult" role="status"></span>
+      </div>
+    </dialog>
+    <dialog id="updates">
+      <h2>版本信息</h2>
+      <p id="updateText"></p>
+      <div class="actions">
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href="https://github.com/yc-2018/opensearch-log-mcp/releases/latest"
+          >查看发行版 <svg aria-hidden="true"><use href="#i-link" /></svg></a
+        ><button id="dismiss">关闭</button>
+      </div>
+    </dialog>
+  </body>
 </html>

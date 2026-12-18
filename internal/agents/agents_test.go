@@ -75,7 +75,7 @@ func TestMalformedJSONIsNeverOverwritten(t *testing.T) {
 
 func TestCodexInstallAndUninstallPreserveOtherTOML(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	initial := "model = \"gpt\"\n\n[mcp_servers.files]\ncommand = \"node\"\n\n[projects.\\\"C:/work\\\"]\ntrust_level = \"trusted\"\n"
+	initial := "model = \"gpt\"\n\n[mcp_servers.files]\ncommand = \"node\"\n\n[projects.\"C:/work\"]\ntrust_level = \"trusted\"\n"
 	if err := os.WriteFile(path, []byte(initial), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -87,13 +87,13 @@ func TestCodexInstallAndUninstallPreserveOtherTOML(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(b)
-	for _, want := range []string{"[mcp_servers.files]", "[projects.\\\"C:/work\\\"]", "[mcp_servers.oslogs]", `C:\\Users\\me\\oslogs-mcp.exe`, `"中文"`} {
+	for _, want := range []string{"[mcp_servers.files]", "[projects.\"C:/work\"]", "[mcp_servers.oslogs]", `C:\\Users\\me\\oslogs-mcp.exe`, `"中文"`} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in %s", want, text)
 		}
 	}
-	if !codexHas(path) {
-		t.Fatal("server not detected")
+	if found, err := codexState(path); err != nil || !found {
+		t.Fatalf("server not detected: %v", err)
 	}
 	if err = editCodex(path, "", nil, true); err != nil {
 		t.Fatal(err)
@@ -109,10 +109,11 @@ func TestCodexInstallAndUninstallPreserveOtherTOML(t *testing.T) {
 
 func TestDSHRemoveOnlyManagedInsert(t *testing.T) {
 	input := "- insert:\n    - id: mcp-other\n      name: other\n    - id: mcp-oslogs\n      config:\n        serverName: oslogs\n        transport: stdio\n- insert:\n    - id: mcp-next\n      name: next\n"
-	out, changed := removeDSH(input)
-	if !changed {
-		t.Fatal("expected managed block to be removed")
+	data, err := updateDSH([]byte(input), "", nil, true)
+	if err != nil || data == nil {
+		t.Fatalf("expected managed block to be removed: %v", err)
 	}
+	out := string(data)
 	if strings.Contains(out, "mcp-oslogs") || !strings.Contains(out, "mcp-other") || !strings.Contains(out, "mcp-next") {
 		t.Fatalf("unexpected DSH output: %s", out)
 	}
@@ -123,8 +124,8 @@ func TestCodexQuotedSubtableDetected(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[mcp_servers.\"oslogs\".env]\nTOKEN = \"x\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !codexHas(path) {
-		t.Fatal("expected quoted MCP subtable to count")
+	if found, err := codexState(path); err != nil || !found {
+		t.Fatalf("expected quoted MCP subtable to count: %v", err)
 	}
 }
 

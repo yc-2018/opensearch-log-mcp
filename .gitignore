@@ -18,8 +18,7 @@ __pycache__/
 dist/
 build/
 
-# Local UI staging copy
-ui/
+# 旧版留下的本机文件
 dsh-bundle/
 _gui_err.txt
 _gui_out.txt

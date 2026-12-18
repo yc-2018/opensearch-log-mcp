@@ -1,23 +1,16 @@
 {
-  "default_source": "彩华-生产",
+  "default_source": "生产环境",
   "sources": [
     {
-      "name": "彩华-生产",
-      "url": "http://localhost:5601",
-      "user": "REPLACE_READONLY_USER",
+      "name": "生产环境",
+      "url": "https://logs.example.com",
+      "user": "readonly",
       "password": "REPLACE_PASSWORD",
-      "index": "ucien-wms-server-prod2-*",
+      "index": "logs-*",
       "default_window": "3h",
+      "timeout": 30,
+      "verify_tls": true,
       "enabled": true
-    },
-    {
-      "name": "示例-测试",
-      "url": "http://localhost:5601",
-      "user": "REPLACE_READONLY_USER",
-      "password": "REPLACE_PASSWORD",
-      "index": "ucien-wms-server-prod2-*",
-      "default_window": "3h",
-      "enabled": false
     }
   ]
 }
