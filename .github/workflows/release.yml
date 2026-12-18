@@ -1,6 +1,5 @@
-name: Build & Release
+name: Build and Release
 
-# 触发：推送 v* 标签，或在 Actions 页面手动运行并填 tag。
 on:
   push:
     tags:
@@ -8,115 +7,58 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.1.0)'
+        description: Release tag, such as v1.0.0
         required: true
 
 permissions:
   contents: write
 
 env:
-  PYTHON_VERSION: '3.12'
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
   build-windows:
-    name: Build (Windows x64)
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Sanity check
+          go-version-file: go.mod
+          cache: true
+      - name: Check and build
+        shell: pwsh
         run: |
-          python -m py_compile server.py
-          python server.py --list-tools | Out-Null
-
-      - name: Install PyInstaller
-        run: python -m pip install --upgrade pip pyinstaller
-
-      - name: Build server (onedir)
-        run: python -m PyInstaller --clean --noconfirm --onedir --name oslogs-mcp server.py
-
-      - name: Build pywebview configurator exe (optional)
-        continue-on-error: true
-        run: |
-          if (Test-Path configurator.py) {
-            python -m pip install pywebview
-            python -m PyInstaller --clean --noconfirm --onefile --windowed --name oslogs-configurator --collect-all webview --collect-all clr_loader --collect-all pythonnet --add-data "configurator.html;." --add-data "configurator.js;." --add-data "configurator.css;." --add-data "icons;icons" configurator.py
-          }
-
-      - name: Assemble single release folder
-        run: |
-          $rel = "dist\oslogs-release"
-          Remove-Item $rel -Recurse -Force -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force "$rel\server" | Out-Null
-          Copy-Item dist\oslogs-mcp\* "$rel\server\" -Recurse -Force
-          Copy-Item config.example.json $rel\ -Force
-          if (Test-Path README.md) { Copy-Item README.md $rel\ -Force }
-          if (Test-Path dist\oslogs-configurator.exe) { Copy-Item dist\oslogs-configurator.exe "$rel\配置中心.exe" -Force }
-          elseif (Test-Path dist\oslogs-configurator) { Copy-Item dist\oslogs-configurator "$rel\configurator" -Recurse -Force }
-          if (Test-Path configurator-win.ps1) {
-            New-Item -ItemType Directory -Force "$rel\winforms" | Out-Null
-            Copy-Item configurator-win.ps1 "$rel\winforms\" -Force
-            if (Test-Path "配置中心-WinForms.bat") { Copy-Item "配置中心-WinForms.bat" "$rel\winforms\" -Force }
-            Copy-Item config.example.json "$rel\winforms\config.example.json" -Force
-          }
-
-      - name: Add root launcher and usage to package root
-        run: |
-          if (Test-Path distribution) { Copy-Item distribution\* dist\oslogs-release\ -Force }
-
-      - name: (best-effort) build WinForms center to exe via ps2exe
-        continue-on-error: true
-        run: |
-          if (Test-Path configurator-win.ps1) {
-            Install-Module ps2exe -Force -Scope CurrentUser -AllowClobber
-            Import-Module ps2exe
-            Invoke-ps2exe -InputFile configurator-win.ps1 -OutputFile "dist\oslogs-release\winforms\配置中心-WinForms.exe" -noConsole
-          }
-
-      - name: Zip single package
-        run: Compress-Archive -Path dist\oslogs-release\* -DestinationPath "oslogs-$env:TAG-windows-x64.zip" -Force
-
-      - name: Upload package
-        uses: actions/upload-artifact@v4
+          go test ./...
+          go vet ./...
+          New-Item -ItemType Directory -Force dist/oslogs-release/server | Out-Null
+          go build -trimpath -ldflags "-s -w" -o dist/oslogs-release/server/oslogs-mcp.exe ./cmd/oslogs-mcp
+          go build -trimpath -ldflags "-s -w -H=windowsgui" -o dist/oslogs-release/配置中心.exe ./cmd/oslogs-config
+          Copy-Item config.example.json dist/oslogs-release/config.example.json
+          Copy-Item distribution/使用说明.txt dist/oslogs-release/使用说明.txt
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path dist/oslogs-release/* -DestinationPath "oslogs-$env:TAG-windows-x64.zip" -Force
+      - uses: actions/upload-artifact@v4
         with:
           name: release-package
-          path: "oslogs-*-windows-x64.zip"
+          path: oslogs-*-windows-x64.zip
           if-no-files-found: error
 
   release:
-    name: Publish GitHub Release
     needs: build-windows
     runs-on: ubuntu-latest
     steps:
-      - name: Download package
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: release-package
           path: artifacts
-
-      - name: List
-        run: ls -R artifacts
-
-      - name: Create / update release (one zip)
-        uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}
           generate_release_notes: true
           draft: false
           prerelease: false
-          files: |
-            artifacts/*.zip
-            artifacts/**/*.zip
+          files: artifacts/*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

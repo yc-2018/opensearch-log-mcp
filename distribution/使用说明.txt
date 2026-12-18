@@ -1,23 +1,10 @@
-opensearch-log-mcp 使用说明
-===========================
+OpenSearch Log MCP 使用说明
 
-【首次运行】双击 配置中心.exe。它会自动把程序安装到当前用户的固定目录：
-    %LOCALAPPDATA%\opensearch-log-mcp
-并从这里启动。之后配置和客户端都指向这个固定目录，升级不受“解压文件夹名不同”影响。
+1. 下载并解压发行包。
+2. 双击“配置中心.exe”，首次启动会安装到 %LOCALAPPDATA%\opensearch-log-mcp。
+3. 在“数据源”页填写 OpenSearch Dashboards 只读账号、口令、索引和时间窗，保存并测试连接。
+4. 在“MCP 接入”页为 Codex、Claude Code、Cursor 等 Agent 安装 oslogs。项目安装需要先填写项目目录。
+5. 如果列表中没有你的 Agent，复制“安装提示词”发给该 Agent，让它检查官方文档并安全添加配置。
+6. 重启或重新加载 Agent 后使用 MCP 工具查询日志。
 
-【升级】直接解压新版本、双击其中的 配置中心.exe 即可：
-    版本不同 -> 自动覆盖安装（已保存的 config.local.json 会保留）再启动；
-    版本相同 -> 直接启动。
-
-【配置】在配置中心里为每个项目建一个“数据源(tab)”，填 地址/账号/口令/索引，
-勾“启用（提供给AI）”“设为默认”，点“保存全部”。多源时 AI 会按需选择或询问你。
-
-【接入客户端】在配置中心选择 Cursor / Claude 等点“安装”，会指向固定目录里的：
-    %LOCALAPPDATA%\opensearch-log-mcp\server\oslogs-mcp.exe
-无需安装 Python。
-
-【安装后目录】%LOCALAPPDATA%\opensearch-log-mcp\
-    配置中心.exe
-    server\oslogs-mcp.exe        <- 客户端拉起
-    server\config.local.json     <- 你的配置
-    version.txt
+配置文件位于 %LOCALAPPDATA%\opensearch-log-mcp\server\config.local.json。更新时双击新版发行包中的“配置中心.exe”，已有配置会保留。

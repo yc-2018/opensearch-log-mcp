@@ -1,68 +1,91 @@
 # opensearch-log-mcp
 
-只读的 OpenSearch Dashboards 日志查询 MCP（stdio）。给 Agent 用：按 `requestId / 单号 / 商品+货位 / 最近报错` 一键拉日志现场。服务器纯 Python 标准库（无第三方依赖），配置中心基于 pywebview。
+为 AI Agent 提供只读 OpenSearch Dashboards 日志查询的 MCP Server，通过 stdio 通信。Go 标准库实现，无 Python、Node.js 或额外运行时依赖。Windows 发行包包含单文件配置中心和 MCP 服务端。
 
-## 用发行包（推荐，无需装 Python）
-下载 Releases 的 `oslogs-<tag>-windows-x64.zip`，解压后：
-```
-配置中心.exe              # 双击配置（单文件）
-使用说明.txt
-config.example.json
-server\oslogs-mcp.exe     # MCP 服务器，客户端自动拉起
-```
-1. 双击 `配置中心.exe`，填 地址/账号/口令/索引/默认时间窗 → 保存（自动写入 `server\config.local.json`）。
-2. 在配置中心选客户端（Cursor / Claude 等）点“安装”，MCP 指向 `server\oslogs-mcp.exe`。
+## Windows 发行包
 
-## 安装 / 升级（推荐）
-- 首次双击 `配置中心.exe`：自动安装到固定目录 `%LOCALAPPDATA%\opensearch-log-mcp` 并从那里启动；配置与客户端都指向该固定目录，**不受解压文件夹名不同影响**。
-- 升级：解压新版本、双击其中的 `配置中心.exe` 即可——版本不同则自动覆盖安装（保留 `config.local.json`）再启动，版本相同直接启动。
-- 客户端 MCP 指向固定目录的 `%LOCALAPPDATA%\opensearch-log-mcp\server\oslogs-mcp.exe`，无需 Python。
+下载 `oslogs-<tag>-windows-x64.zip` 并解压，双击 `配置中心.exe`。首次启动会安装到 `%LOCALAPPDATA%\opensearch-log-mcp`，保留原有配置，然后打开配置中心。
 
-## 从源码
-```
-初始化环境.bat                              # 建 .venv 并装 pywebview（没装 Python 会提示安装/便携/用 exe）
-配置中心.bat                                # 打开配置中心
-.venv\Scripts\python.exe server.py          # 运行 MCP 服务器（通常由客户端拉起）
-```
-> 没有 Python：直接用发行包 exe 即可。`.venv/`、`config.local.json` 已在 `.gitignore`。
+1. 在“数据源”页面填写 Dashboards 地址、只读账号、口令、索引 pattern 和默认时间窗，保存并测试连接。
+2. 在“MCP 接入”页面选择已识别的 Agent，选择全局或当前项目安装。
+3. 配置后重新加载或重启 Agent。未知 Agent 可以复制页面里的安装提示词，让 Agent 按自己的官方配置格式添加 MCP。
 
-## 配置（config.local.json，多数据源）
+配置中心与服务端都由 Go 编译为 Windows 可执行文件。服务器配置保存在 `%LOCALAPPDATA%\opensearch-log-mcp\server\config.local.json`。
+
+## 从源码运行
+
+需要 Go 1.22 或更新版本。
+
+```powershell
+go test ./...
+go build -o oslogs-mcp.exe ./cmd/oslogs-mcp
+go build -ldflags "-H=windowsgui" -o 配置中心.exe ./cmd/oslogs-config
+```
+
+直接运行 MCP 服务端：
+
+```powershell
+.\oslogs-mcp.exe
+.\oslogs-mcp.exe --list-tools
+.\oslogs-mcp.exe --selftest
+```
+
+配置中心从可执行文件所在目录读取 `config.local.json`，如果目录下存在 `server` 子目录则优先读取 `server\config.local.json`。设置 `OSB_CONFIG` 可指定另一配置文件。
+
+## 配置格式
+
 ```json
 {
-  "default_source": "彩华-生产",
+  "default_source": "生产环境",
   "sources": [
-    {"name":"彩华-生产","url":"http://host:5601","user":"readonly","password":"***","index":"ucien-wms-server-prod2-*","default_window":"3h","enabled":true},
-    {"name":"X项目-生产","url":"http://host2:5601","user":"readonly","password":"***","index":"x-*","enabled":false}
+    {
+      "name": "生产环境",
+      "url": "http://localhost:5601",
+      "user": "readonly",
+      "password": "替换为只读账号口令",
+      "index": "ucien-wms-server-prod2-*",
+      "default_window": "3h",
+      "enabled": true
+    }
   ]
 }
 ```
-- `sources[]` 每项：`name / url / user / password / index / default_window / enabled`。
-- `default_source`：未指定 `source` 时使用；所有工具都可带可选 `source`（数据源名称）；另有 `list_sources` 列出“已启用”的源。
-- 多源且未指定 `source`、又无默认源时，工具返回“请指定 source（可选…）”，AI 会据此询问用户。
-- 旧单源扁平配置（仅 `url/user/...`）自动兼容为名为 `default` 的源。
-- 优先级：环境变量（作用到默认源）> 文件 > 默认。`config.local.json` 已 gitignore，口令泄露请轮换。
 
-## 工具
-| 工具 | 用途 |
+支持旧版扁平单源配置，升级会保留已存在的 `config.local.json`。环境变量可以覆盖默认源对应字段，优先级高于文件。
+
+| 变量 | 含义 |
 |---|---|
-| `search_logs` | 自由 Lucene 查询 |
-| `by_request_id` | 按 requestId/trace 拉全链路（报错首选） |
-| `by_bill_no` | 按单号/任务号 |
-| `by_product_bin` | 按商品码+货位码（看库存类型/数量不匹配） |
-| `recent_errors` | 最近 ERROR/WARN/500（`min_level`/`only_http_5xx` 降噪） |
-| `http_5xx_summary` | 汇总 500：总数 / Top URL |
-| `list_sources` | 列出已启用数据源(项目)与默认源；多源时用于确定 `source` |
+| `OSB_CONFIG` | 配置文件路径 |
+| `OSB_URL` | Dashboards 地址 |
+| `OSB_USER`、`OSB_USERNAME` | 用户名 |
+| `OSB_PASS`、`OSB_PASSWORD` | 密码 |
+| `OSB_INDEX` | 索引 pattern |
+| `OSB_DEFAULT_WINDOW` | 默认时间窗 |
+| `OSB_TIMEOUT` | 请求超时秒数 |
+| `OSB_VERIFY_TLS` | TLS 验证，`false`、`0`、`no`、`off` 关闭 |
 
-> 所有工具支持可选 `source`（数据源名称）；不填用默认源。时间参数 `from`/`to` 支持：`now`、`now-3h`、`now-24h`、**`today`**、**`yesterday`**、**`YYYY-MM-DD`（按本地时区整天）**、ISO8601。默认窗口由 `default_window` 决定，可被单次调用覆盖。
+配置中心在本机随机端口启动短时 HTTP 服务，只监听 `127.0.0.1`，关闭页面后空闲一段时间自动退出。MCP Server 使用 stdio，不向 stdout 输出日志。
 
-## 其它客户端（通用 mcpServers）
-```json
-{"mcpServers":{"oslogs":{"command":"<path>\\server\\oslogs-mcp.exe","args":[]}}}
-```
-源码版：`command` 指 `python`，`args` 指 `server.py`。DSH 可用 `@deepseek-ai/dsh-mcp-client` 配置型 bundle（`transport: stdio`）接入。
+## MCP 工具
+
+- `search_logs`：Lucene 查询
+- `by_request_id`：按 requestId 或 trace 查询调用链
+- `by_bill_no`：按业务单号或任务号查询
+- `by_product_bin`：按商品码和货位查询
+- `recent_errors`：查询最近 WARN、ERROR 和 HTTP 500
+- `http_5xx_summary`：统计 HTTP 500 并汇总高频 URL
+- `list_sources`：列出已启用数据源
+
+时间参数支持 `now`、`now-3h`、`now-24h`、`today`、`yesterday`、`YYYY-MM-DD` 和 ISO8601。日期按本机时区解释。
+
+## Agent 配置
+
+配置中心支持 Codex、Claude Code、OpenCode、Qoder、Qoder CN、WorkBuddy/CodeBuddy、Pi、DeepSeek Harness、Cursor、Trae、VS Code Copilot、Gemini CLI 和 Qwen Code。格式适配依据各客户端 MCP 配置结构，写入时保留其他配置项；Codex 使用 TOML，DeepSeek Harness 使用 patch YAML，其他客户端按其 JSON 格式处理。可安装到全局配置或当前项目。未知客户端可用一键复制的 Agent 提示词手动配置。
 
 ## 发布
-`.github/workflows/release.yml`：打 `v*` 标签即构建并发布单包 `oslogs-<tag>-windows-x64.zip`（含 `server/`、根目录配置中心 exe 等）。
+
+推送 `v*` 标签或在 GitHub Actions 手动运行，会构建 Windows x64 单包。`.github/workflows/release.yml` 仅使用 Go 工具链。
 
 ## License
+
 MIT

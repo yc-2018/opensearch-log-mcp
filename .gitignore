@@ -1,15 +1,26 @@
-# local secrets / config must not be committed
+# 本地凭据与构建产物
 config.local.json
 *.local.json
 .env
+*.log
+
+# Go 构建
+*.exe
+*.test
+*.out
+
+# Python 旧版及编辑器缓存
 .venv/
 __pycache__/
 *.pyc
-*.log
-_selftest_out.txt
-_gui_*.txt
-launch.local.ps1
-build/
+
+# 构建目录
 dist/
-*.spec
+build/
+
+# Local UI staging copy
+ui/
 dsh-bundle/
+_gui_err.txt
+_gui_out.txt
+launch.local.ps1
