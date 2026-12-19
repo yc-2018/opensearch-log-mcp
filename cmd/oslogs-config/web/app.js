@@ -334,7 +334,7 @@ function promptText() {
 1. 确认当前客户端、版本和官方 MCP 配置方式，优先使用官方 CLI 或受支持的配置文件。若不支持本地 stdio、指定范围或无法访问此程序，请停止并说明原因，不要更改其他客户端或范围。
 2. 按本客户端格式添加以下服务。传输方式为 stdio，command 是可执行文件的绝对路径，args 是独立参数数组。将路径作为普通数据处理，不要通过 shell 拼接执行。
 ${$("json").textContent}
-3. 修改前备份已有配置，保留其他服务、设置和注释。oslogs 已相同则跳过，同名但内容不同先征求我确认。不要读取、修改或输出 config.local.json 的内容，不要索取、复制或写入日志账号及口令。
+3. 修改前备份已有配置，保留其他服务、设置和注释。oslogs 已相同则跳过，同名但内容不同先征求我确认。不要读取、修改或输出 config.local.json 的内容，不要索取、复制或写入日志账号及密码。
 4. 通过 MCP tools/list 验证工具是否加载，可调用 list_sources 验证服务。若暂时只能用 --list-tools 检查程序，请告知我重启或重新加载的方法，并区分已完成与待验证的步骤。
 5. 告诉我修改的文件、验证结果以及如何仅移除 oslogs 回滚。`;
 }
@@ -409,10 +409,12 @@ function showSource(i) {
   $("sourceDefault").checked = primary === i;
   $("sourceDefault").disabled = !s.enabled;
   $("sourcePassword").placeholder =
-    state.keep[i] != null ? "留空保留已存口令" : "请输入口令";
+    state.keep[i] != null ? "留空保留已存密码" : "请输入密码";
   $("forget").checked = !!s.forget;
   $("forget").disabled = state.keep[i] == null;
   $("sourceStatus").textContent = "";
+  $("indexPicker").hidden = true;
+  $("indexPicker").replaceChildren();
   sourceList();
 }
 form.oninput = (e) => {
@@ -515,6 +517,44 @@ form.onsubmit = (e) => {
   submit(false);
 };
 $("testSource").onclick = () => submit(true);
+function fillIndex(value) {
+  $("sourceIndex").value = value;
+  $("sourceIndex").dispatchEvent(new Event("input", { bubbles: true }));
+}
+$("indexPicker").onchange = (e) => fillIndex(e.target.value);
+$("loadIndexes").onclick = () =>
+  busy($("loadIndexes"), async () => {
+    if (!form.reportValidity()) return;
+    const label = $("sourceStatus");
+    label.className = "";
+    label.textContent = "正在读取索引列表…";
+    try {
+      const data = await api("config/indices", draft(true));
+      const picker = $("indexPicker");
+      picker.replaceChildren();
+      const placeholder = el("option", "选择索引");
+      placeholder.value = "";
+      picker.append(placeholder);
+      for (const name of data.indices) {
+        const option = el("option");
+        option.value = name;
+        option.textContent = name;
+        picker.append(option);
+      }
+      picker.hidden = !data.indices.length;
+      if (data.indices.length && !$("sourceIndex").value) {
+        fillIndex(data.indices[0]);
+        picker.value = data.indices[0];
+      }
+      label.className = "ok";
+      label.textContent = data.indices.length
+        ? `已读取 ${data.indices.length} 个索引，选择一个即可填入`
+        : "该账号没有可读取的索引，请手动填写索引模式";
+    } catch (err) {
+      label.className = "warn";
+      label.textContent = err.message;
+    }
+  });
 $("update").onclick = (e) =>
   busy(e.currentTarget, async () => {
     if (!state) throw Error("请等待配置加载完成");

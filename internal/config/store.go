@@ -103,7 +103,7 @@ var window = regexp.MustCompile(`^[1-9][0-9]{0,6}[smhdw]$`)
 func ValidateSource(s Source) error {
 	u, err := url.Parse(s.URL)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return fmt.Errorf("请填写完整的 HTTP 或 HTTPS 地址，账号和口令请单独填写")
+		return fmt.Errorf("请填写完整的 HTTP 或 HTTPS 地址，账号和密码请单独填写")
 	}
 	if !window.MatchString(s.DefaultWindow) {
 		return fmt.Errorf("默认时间窗格式无效，例如 30m、3h 或 1d")

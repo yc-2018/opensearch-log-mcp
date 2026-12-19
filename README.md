@@ -5,23 +5,28 @@
 
 通过本机 stdio 给 Agent 提供 7 个只读日志工具。MCP 服务端和配置中心均由 Go 编译，配置中心内嵌 HTML、CSS、JavaScript 与图标。发行包无需安装 Go、Python 或 Node.js。
 
+![OpenSearch 日志 MCP 配置中心的 Agent 接入页面](docs/images/config-center-agent-setup.png)
+
 ## Windows 快速开始
 
-解压整个 `oslogs-<tag>-windows-x64.zip`，保留 `server` 子目录，双击 `配置中心.exe`。
+下载并解压 `oslogs-<tag>-windows-x64.zip`，双击唯一的 `配置中心.exe`。首次启动会把 MCP 服务安装到 `%LOCALAPPDATA%\opensearch-log-mcp\server`，之后配置中心的更新不会替换未变化的 MCP 服务。
 
 Windows SmartScreen 可能提示“无法识别的应用”。这是未签名应用的发布者信誉提示。检查发布页上的 SHA-256 后，可在“更多信息”中选择“仍要运行”。该提示不会因加入程序图标而消失。
 
-1. **添加数据源**。填写 OpenSearch Dashboards 的 URL、只读账号、口令、索引模式和默认时间窗。点击“测试连接”检查登录及索引读取权限，再点击“保存全部”。切换页面时保留草稿，接入 Agent 不会保存草稿。
+1. **添加数据源**。填写 OpenSearch Dashboards 的 URL、只读账号、密码、索引模式和默认时间窗。填写账号密码后可点击“加载索引”，从集群里读取可用索引并在下拉框中直接选择，也可以手动填写索引模式。点击“测试连接”检查登录及索引读取权限，再点击“保存全部”。切换页面时保留草稿，接入 Agent 不会保存草稿。
+
+   ![配置中心的数据源设置页面](docs/images/config-center-data-sources.png)
+
 2. **接入 Agent**。选择“全局”或“当前项目”，找到客户端并点击“一键接入”。项目范围需要先选择文件夹。未检测到的客户端也可确认后写入。
 3. **验证**。重载 MCP 或重启 Agent，按客户端要求信任项目或批准服务。检查工具列表，询问“用 oslogs 列出可用数据源”。之后可以尝试“查昨天的错误日志”。
-4. **其他客户端**。选择目标范围，点击“复制安装提示词”发给该 Agent。提示词包含当前可执行文件的绝对路径、参数、范围、验证和回滚步骤，要求先备份、保留同名冲突。它不包含日志口令。也可在“使用指南”复制通用 `mcpServers` JSON。客户端需要支持本机 stdio。
+4. **其他客户端**。选择目标范围，点击“复制安装提示词”发给该 Agent。提示词包含当前可执行文件的绝对路径、参数、范围、验证和回滚步骤，要求先备份、保留同名冲突。它不包含日志密码。也可在“使用指南”复制通用 `mcpServers` JSON。客户端需要支持本机 stdio。
 
 ### 安装与迁移
 
-- 默认安装到 `%LOCALAPPDATA%\opensearch-log-mcp`。启动时先比较已安装版本号，相同则直接打开现有配置中心。发现新版本时只复制发生变化的程序和发行文件，原有 `server\config.local.json` 会保留。若 Windows 拒绝写入，配置中心会说明失败并继续打开已安装版本。正在运行的 MCP 程序先暂存更新，Agent 退出后再次打开配置中心完成替换。配置中心首选 Edge 独立窗口，若不可用则打开默认浏览器。仅监听本机回环地址，点击退出或空闲约 30 分钟后关停。Agent 自己启动 MCP 进程。
+- MCP 服务默认安装到 `%LOCALAPPDATA%\opensearch-log-mcp\server`，配置文件保存在该目录。启动时按 MCP 版本检查服务，同版本直接复用已安装的 MCP。只有 MCP 版本变化时才更新服务文件，配置中心单独更新不会重新复制 MCP。若 Windows 锁定了正在运行的 MCP，配置中心会暂存更新并继续打开。下次启动时完成替换。重复双击会聚焦已打开的配置中心。配置中心首选 Edge 独立窗口，若不可用则打开默认浏览器。仅监听本机回环地址，点击退出或空闲约 30 分钟后关停。Agent 自己启动 MCP 进程。
 - 沿用旧版 Windows 发行包的服务程序路径。过去从源码运行的 Agent 若显示“命令不同”，先核对同名条目。确认不再需要后点击“移除”，再用“一键接入”指向新版。原始数据源文件可以通过 `OSB_CONFIG` 指定。
 - 便携运行使用 `.\配置中心.exe --portable`，此时请保持程序位置不变。移动目录后需要同步更新 Agent 的启动路径。
-- 口令以明文保存在本机配置文件。请使用只读账户和 HTTPS，限制文件访问权限，勿在聊天中粘贴本机配置。配置中心不会将已保存的口令返回给页面。更换地址或账号时需重新输入口令。
+- 密码以明文保存在本机配置文件。请使用只读账户和 HTTPS，限制文件访问权限，勿在聊天中粘贴本机配置。配置中心不会将已保存的密码返回给页面。更换地址或账号时需重新输入密码。
 
 ## Agent 支持
 
@@ -39,7 +44,7 @@ Windows SmartScreen 可能提示“无法识别的应用”。这是未签名应
 
 ## 数据源配置
 
-默认使用 `oslogs-mcp.exe` 同级的 `config.local.json`。支持旧版扁平单源配置及下方多源格式。多源时可设置 `default_source`，只有一个启用源时会自动选中。多个启用源且未设置默认时，查询需指定 `source`。修改后请重启 MCP 进程。
+默认使用 MCP 服务 EXE 同级的 `config.local.json`。支持旧版扁平单源配置及下方多源格式。多源时可设置 `default_source`，只有一个启用源时会自动选中。多个启用源且未设置默认时，查询需指定 `source`。修改后请重启 MCP 进程。
 
 ```json
 {
@@ -67,7 +72,7 @@ Windows SmartScreen 可能提示“无法识别的应用”。这是未签名应
 | `OSB_CONFIG` | 本地配置文件路径 |
 | `OSB_URL` | Dashboards 基础地址 |
 | `OSB_USER`、`OSB_USERNAME` | 用户名 |
-| `OSB_PASS`、`OSB_PASSWORD` | 口令 |
+| `OSB_PASS`、`OSB_PASSWORD` | 密码 |
 | `OSB_INDEX` | 索引模式 |
 | `OSB_DEFAULT_WINDOW` | 时间窗，例如 `30m`、`3h`、`7d` |
 | `OSB_TIMEOUT` | 请求超时秒数 |
@@ -96,12 +101,11 @@ Windows SmartScreen 可能提示“无法识别的应用”。这是未签名应
 $OutputEncoding = [System.Text.Encoding]::UTF8
 go test ./...
 go vet ./...
-go build -o build/dev/server/oslogs-mcp.exe ./cmd/oslogs-mcp
 go build -o build/dev/配置中心.exe ./cmd/oslogs-config
 .\build\dev\配置中心.exe --portable
 ```
 
-`oslogs-mcp.exe --list-tools` 离线列出工具，`--selftest` 验证默认源的访问权限，`--version` 打印版本。省略参数时启动 stdio 服务，诊断信息发往 stderr。
+配置中心 EXE 同时提供 MCP stdio 服务，Agent 接入配置使用同一个 `配置中心.exe`。`--mcp-version` 打印内置 MCP 版本，`--version` 打印配置中心版本。使用 `--mcp --list-tools` 离线列出工具，`--mcp --selftest` 验证默认源的访问权限，使用 `--mcp` 启动 stdio 服务，诊断信息发往 stderr。
 
 GitHub Actions 根据 `vX.Y.Z` 标签或手动指定的版本构建 Windows x64 ZIP，发布构建固定使用已修复安全公告的 Go 1.26.12。提交和每周计划任务会运行跨平台测试、竞态检测及 `govulncheck` 源码扫描。发行 ZIP 附 SHA-256 校验文件。详见 [CI 工作流](.github/workflows/ci.yml) 与 [发行工作流](.github/workflows/release.yml)。
 

@@ -114,86 +114,38 @@ func TestWindowsExecutableContainsIconResources(t *testing.T) {
 	}
 }
 
-func TestStageInstallPowerShellCopiesChangedFilesAndDefersRunningService(t *testing.T) {
+func TestStageInstallPowerShellCopiesOnlyTheUnifiedExecutable(t *testing.T) {
 	root, err := os.MkdirTemp(".", "oslogs-stage-test-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(root)
-	source := filepath.Join(root, "release")
-	destination := filepath.Join(root, "installed")
-	for name, content := range map[string]string{
-		"配置中心.exe":              "configurator-v2",
-		"server/oslogs-mcp.exe": "mcp-v2",
-		"使用说明.txt":              "release notes",
-	} {
-		path := filepath.Join(source, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	oldService := filepath.Join(destination, "server", "oslogs-mcp.exe")
-	if err := os.MkdirAll(filepath.Dir(oldService), 0700); err != nil {
+	source := filepath.Join(root, "release", "配置中心.exe")
+	target := filepath.Join(root, "installed", "server", "oslogs-mcp.exe")
+	if err := os.MkdirAll(filepath.Dir(source), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(oldService, []byte("mcp-v1"), 0600); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 		t.Fatal(err)
 	}
-	err = stageInstallPowerShell(
-		filepath.Join(source, "配置中心.exe"),
-		destination,
-		[]string{filepath.Join("server", "oslogs-mcp.exe")},
-		[]string{"配置中心.exe", "使用说明.txt"},
-	)
+	if err := os.WriteFile(source, []byte("single executable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("running mcp"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err = stageInstallPowerShell(source, target)
 	if err != nil {
 		t.Fatalf("PowerShell install failed: %v", err)
 	}
 	for name, want := range map[string]string{
-		"配置中心.exe":                              "configurator-v2",
-		"使用说明.txt":                              "release notes",
-		"server/oslogs-mcp.exe":                 "mcp-v1",
-		"server/oslogs-mcp.exe.pending":         "mcp-v2",
-		"server/oslogs-mcp.exe.pending.version": logsearch.Version + "\r\n",
+		target:                      "running mcp",
+		target + ".pending":         "single executable",
+		target + ".pending.version": logsearch.Version + "\r\n",
 	} {
-		got, err := os.ReadFile(filepath.Join(destination, filepath.FromSlash(name)))
+		got, err := os.ReadFile(name)
 		if err != nil || string(got) != want {
 			t.Fatalf("%s = %q, %v, want %q", name, got, err, want)
 		}
-	}
-}
-
-func TestInstalledVersionIsReadFromMarker(t *testing.T) {
-	dir := t.TempDir()
-	if got := installedVersion(dir); got != "" {
-		t.Fatalf("missing marker returned %q", got)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "version.txt"), []byte("1.0.0\r\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if got := installedVersion(dir); got != "1.0.0" {
-		t.Fatalf("installed version = %q", got)
-	}
-	executable := filepath.Join(dir, "配置中心.exe")
-	if err := os.WriteFile(executable, []byte("installed program"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	server := filepath.Join(dir, "server", "oslogs-mcp.exe")
-	if err := os.MkdirAll(filepath.Dir(server), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(server, []byte("installed service"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if installedVersionMatches(dir) != (logsearch.Version == "1.0.0") {
-		t.Fatal("the marker comparison did not follow the current program version")
-	}
-	if err := os.WriteFile(filepath.Join(dir, "version.txt"), []byte(logsearch.Version), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if !installedVersionMatches(dir) {
-		t.Fatalf("matching version %s triggered an update", logsearch.Version)
 	}
 }

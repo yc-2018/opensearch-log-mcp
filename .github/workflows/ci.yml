@@ -68,7 +68,6 @@ jobs:
           go mod verify
           go test -count=1 ./...
           go vet ./...
-          New-Item -ItemType Directory -Path build/ci/server -Force | Out-Null
-          go build -trimpath -o build/ci/server/oslogs-mcp.exe ./cmd/oslogs-mcp
+          New-Item -ItemType Directory -Path build/ci -Force | Out-Null
           go build -trimpath -ldflags "-H=windowsgui" -o build/ci/配置中心.exe ./cmd/oslogs-config
-          if ((& build/ci/server/oslogs-mcp.exe --version) -ne '1.0.3') { throw 'MCP version test failed' }
+          if ((& build/ci/配置中心.exe --mcp-version) -ne '1.0.4') { throw 'MCP version test failed' }

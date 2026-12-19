@@ -57,29 +57,6 @@ func TestPendingUpdateRequiresMatchingVersionAndLeavesConfigAlone(t *testing.T) 
 	}
 }
 
-func TestInstalledVersionMismatchTriggersNewRelease(t *testing.T) {
-	dir := t.TempDir()
-	executable := filepath.Join(dir, "配置中心.exe")
-	if err := os.WriteFile(executable, []byte("installed program"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	server := filepath.Join(dir, "server", "oslogs-mcp.exe")
-	if err := os.MkdirAll(filepath.Dir(server), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(server, []byte("installed service"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	for _, version := range []string{"", "1.0.0", "v" + logsearch.Version} {
-		if err := os.WriteFile(filepath.Join(dir, "version.txt"), []byte(version), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if installedVersionMatches(dir) {
-			t.Errorf("version %q unexpectedly matched %s", version, logsearch.Version)
-		}
-	}
-}
-
 func TestInstallErrorDoesNotExposePowerShellMarkup(t *testing.T) {
 	err := cleanInstallError(errors.New("#< CLIXML><Objs>访问被拒绝</Objs>"))
 	if strings.Contains(err.Error(), "CLIXML") || !strings.Contains(err.Error(), "Windows 阻止") {

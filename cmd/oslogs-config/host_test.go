@@ -3,9 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/yc-2018/opensearch-log-mcp/internal/agents"
@@ -50,50 +48,18 @@ func TestLocalOnlyRejectsRemoteHostAndOrigin(t *testing.T) {
 
 func TestResolveConfigAndRuntime(t *testing.T) {
 	base := t.TempDir()
-	name := "oslogs-mcp"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
+	executable := filepath.Join(base, "配置中心.exe")
+	if isMCPInvocation(executable, nil) {
+		t.Fatal("double-clicking the unified executable should open the configurator")
 	}
-	serverDir := filepath.Join(base, "server")
-	if err := os.MkdirAll(serverDir, 0700); err != nil {
-		t.Fatal(err)
+	if !isMCPInvocation(executable, []string{"--mcp"}) {
+		t.Fatal("the --mcp argument did not start the server")
 	}
-	if err := os.WriteFile(filepath.Join(serverDir, name), []byte("x"), 0600); err != nil {
-		t.Fatal(err)
+	legacy := filepath.Join(base, "server", "oslogs-mcp.exe")
+	if !isMCPInvocation(legacy, nil) {
+		t.Fatal("the legacy Agent executable path should keep working")
 	}
-	command, args := resolveRuntime(base)
-	if command != filepath.Join(serverDir, name) || len(args) != 0 {
-		t.Fatalf("runtime=%q %v", command, args)
-	}
-}
-
-func TestUpgradePreservesUserFiles(t *testing.T) {
-	root := t.TempDir()
-	base, dir := filepath.Join(root, "新版"), filepath.Join(root, "已有 安装")
-	binary := filepath.Join("server", "oslogs-mcp.exe")
-	local := filepath.Join("server", "config.local.json")
-	write := func(base, name, content string) {
-		path := filepath.Join(base, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, name := range []string{binary, "配置中心.exe", "使用说明.txt", "config.example.json", local} {
-		write(base, name, "release")
-		write(dir, name, "existing")
-	}
-	for i := 0; i < 2; i++ {
-		if err := installFiles(filepath.Join(base, "配置中心.exe"), dir); err != nil {
-			t.Fatal(err)
-		}
-		for name, want := range map[string]string{binary: "release", "配置中心.exe": "release", local: "existing"} {
-			data, err := os.ReadFile(filepath.Join(dir, name))
-			if err != nil || string(data) != want {
-				t.Fatalf("%s got=%s err=%v", name, data, err)
-			}
-		}
+	if got := mcpArguments([]string{"--mcp", "--config", "custom.json"}); len(got) != 2 || got[0] != "--config" {
+		t.Fatalf("MCP dispatch arguments = %v", got)
 	}
 }

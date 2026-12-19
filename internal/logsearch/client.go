@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -100,6 +101,114 @@ func (c *Client) TestConnection() error {
 		return fmt.Errorf("未收到有效的 OpenSearch 查询结果")
 	}
 	return nil
+}
+
+// ListIndices returns the index names the account is allowed to read, so the
+// configurator can offer them for selection instead of asking for a pattern.
+func (c *Client) ListIndices() ([]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.loggedIn {
+		if err := c.login(); err != nil {
+			return nil, err
+		}
+	}
+	status, body, err := c.get("_cat/indices?format=json&h=index")
+	if err != nil {
+		return nil, fmt.Errorf("读取索引列表失败: %w", err)
+	}
+	if status == http.StatusOK {
+		return parseIndexList(body)
+	}
+	// Some clusters block the _cat API for the console proxy user.
+	status, body, err = c.get("_aliases")
+	if err != nil {
+		return nil, fmt.Errorf("读取索引列表失败: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("读取索引列表失败 HTTP %d", status)
+	}
+	return parseAliasList(body)
+}
+
+func parseIndexList(body []byte) ([]string, error) {
+	var rows []struct {
+		Index string `json:"index"`
+	}
+	if err := json.Unmarshal(body, &rows); err != nil {
+		return nil, fmt.Errorf("索引列表响应无效: %w", err)
+	}
+	names := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.Index != "" {
+			names = append(names, row.Index)
+		}
+	}
+	return sortedNames(names), nil
+}
+
+func parseAliasList(body []byte) ([]string, error) {
+	var aliases map[string]struct {
+		Indices []struct {
+			Index string `json:"index"`
+		} `json:"indices"`
+	}
+	if err := json.Unmarshal(body, &aliases); err != nil {
+		return nil, fmt.Errorf("索引列表响应无效: %w", err)
+	}
+	names := make([]string, 0, len(aliases))
+	for alias := range aliases {
+		names = append(names, alias)
+	}
+	return sortedNames(names), nil
+}
+
+// sortedNames removes duplicates and keeps system indices, which start with a
+// dot, at the end of the list.
+func sortedNames(names []string) []string {
+	sort.Strings(names)
+	unique := make([]string, 0, len(names))
+	for i, name := range names {
+		if i == 0 || name != names[i-1] {
+			unique = append(unique, name)
+		}
+	}
+	regular := make([]string, 0, len(unique))
+	system := make([]string, 0, len(unique))
+	for _, name := range unique {
+		if strings.HasPrefix(name, ".") {
+			system = append(system, name)
+			continue
+		}
+		regular = append(regular, name)
+	}
+	return append(regular, system...)
+}
+
+// get reads a cluster endpoint through the Dashboards console proxy. The
+// proxy only accepts POST requests and carries the real method in the query.
+func (c *Client) get(path string) (int, []byte, error) {
+	encoded := strings.ReplaceAll(url.QueryEscape(path), "+", "%20")
+	endpoint := strings.TrimRight(c.config.URL, "/") + "/api/console/proxy?path=" + encoded + "&method=GET"
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader([]byte("{}")))
+	if err != nil {
+		return 0, nil, fmt.Errorf("invalid Dashboards URL")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("osd-xsrf", "true")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, nil, nil
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return resp.StatusCode, nil, err
+	}
+	return resp.StatusCode, body, nil
 }
 
 func (c *Client) Search(index string, dsl map[string]any) (map[string]any, error) {

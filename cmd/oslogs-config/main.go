@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"flag"
 	"fmt"
 	"net"
@@ -20,7 +19,11 @@ import (
 
 	"github.com/yc-2018/opensearch-log-mcp/internal/agents"
 	"github.com/yc-2018/opensearch-log-mcp/internal/config"
+	"github.com/yc-2018/opensearch-log-mcp/internal/logsearch"
+	"github.com/yc-2018/opensearch-log-mcp/internal/mcpapp"
 )
+
+var ConfiguratorVersion = "1.0.4"
 
 type application struct {
 	configPath, command, token string
@@ -32,8 +35,25 @@ type application struct {
 }
 
 func main() {
+	executable, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	mcpMode := isMCPInvocation(executable, os.Args[1:])
+	if len(os.Args) == 2 && os.Args[1] == "--mcp-version" {
+		fmt.Println(logsearch.Version)
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println(versionOutput(mcpMode))
+		return
+	}
+	if mcpMode {
+		os.Exit(mcpapp.Run(mcpArguments(os.Args[1:])))
+	}
 	noOpen := flag.Bool("no-open", false, "print the private local URL instead of opening a browser")
-	portable := flag.Bool("portable", false, "do not copy the release to the per-user directory")
+	portable := flag.Bool("portable", false, "run without installing the MCP service")
 	flag.Parse()
 	if err := run(*noOpen, *portable); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -49,16 +69,14 @@ func run(noOpen, portable bool) error {
 	if err != nil {
 		return err
 	}
-	if !portable {
-		if launched, err := installOrUpdate(exe, noOpen); err != nil || launched {
-			return err
-		}
+	command, args, updateWarning, err := prepareMCPRuntime(exe, portable)
+	if err != nil {
+		return err
 	}
-	base := filepath.Dir(exe)
-	updateWarning := applyPendingUpdate(base)
-	command, args := resolveRuntime(base)
-	if command == "" {
-		return errors.New("未找到 oslogs-mcp 服务程序。请完整解压发行包后启动配置中心。")
+	if updateWarning != nil {
+		// Report the pending service update before the window opens, so the
+		// message survives a browser that fails to start.
+		fmt.Fprintln(os.Stderr, updateWarning)
 	}
 	path := filepath.Join(filepath.Dir(command), "config.local.json")
 	if override := os.Getenv(config.EnvironmentConfig); override != "" {
@@ -66,8 +84,16 @@ func run(noOpen, portable bool) error {
 		if err != nil {
 			return err
 		}
-		args = []string{"--config", path}
+		args = append(args, "--config", path)
 	}
+	instance, primary, err := startConfiguratorInstance(runtimeInstallDirectory(exe, portable), noOpen, portable)
+	if err != nil {
+		return err
+	}
+	if !primary {
+		return nil
+	}
+	defer instance.Close()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -87,17 +113,18 @@ func run(noOpen, portable bool) error {
 	go func() { stopped <- srv.Serve(listener) }()
 	app.lastUsed.Store(time.Now().Unix())
 	address := "http://" + listener.Addr().String() + "/#" + app.token
+	if err := instance.SetURL(address); err != nil {
+		// The address file only helps a second launch find this window.
+		// Losing it must not stop the configurator.
+		fmt.Fprintln(os.Stderr, "无法写入运行状态文件：", err)
+	}
 	if noOpen {
 		fmt.Println(address)
 	} else if err := openBrowser(address); err != nil {
 		return fmt.Errorf("打开配置中心失败：%w", err)
 	}
-	if updateWarning != nil {
-		if noOpen {
-			fmt.Fprintln(os.Stderr, updateWarning)
-		} else {
-			showError(updateWarning.Error())
-		}
+	if updateWarning != nil && !noOpen {
+		showError(updateWarning.Error())
 	}
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
@@ -117,17 +144,28 @@ func run(noOpen, portable bool) error {
 	}
 }
 
-func resolveRuntime(base string) (string, []string) {
-	name := "oslogs-mcp"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
+// versionOutput reports the version that matches the role of the running
+// executable. The unified executable reports the MCP version when it runs as
+// the service, so an installed service never claims to be the configurator.
+func versionOutput(mcpMode bool) string {
+	if mcpMode {
+		return logsearch.Version
 	}
-	for _, path := range []string{filepath.Join(base, "server", name), filepath.Join(base, name)} {
-		if fileExists(path) {
-			return path, []string{}
-		}
+	return ConfiguratorVersion
+}
+
+func isMCPInvocation(executable string, args []string) bool {
+	if filepath.Base(executable) == "oslogs-mcp.exe" || filepath.Base(executable) == "oslogs-mcp" {
+		return true
 	}
-	return "", nil
+	return len(args) > 0 && args[0] == "--mcp"
+}
+
+func mcpArguments(args []string) []string {
+	if len(args) > 0 && args[0] == "--mcp" {
+		return args[1:]
+	}
+	return args
 }
 
 func openBrowser(address string) error {

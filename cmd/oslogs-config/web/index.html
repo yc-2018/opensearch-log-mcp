@@ -209,17 +209,22 @@
                     placeholder="readonly"
                 /></label>
                 <label
-                  >口令<input
+                  >密码<input
                     id="sourcePassword"
                     type="password"
                     autocomplete="new-password"
                 /></label>
-                <label
-                  >索引模式<input
-                    id="sourceIndex"
-                    required
-                    placeholder="logs-*"
-                /></label>
+                <div class="field wide">
+                  <label for="sourceIndex">索引模式</label>
+                  <div class="row">
+                    <input
+                      id="sourceIndex"
+                      required
+                      placeholder="logs-*"
+                    /><button type="button" id="loadIndexes">加载索引</button>
+                  </div>
+                  <select id="indexPicker" hidden></select>
+                </div>
                 <label
                   >默认时间窗<input
                     id="sourceWindow"
@@ -258,7 +263,7 @@
                   >
                 </div>
                 <label class="check"
-                  ><input type="checkbox" id="forget" />清除已保存的口令</label
+                  ><input type="checkbox" id="forget" />清除已保存的密码</label
                 >
               </details>
               <div id="sourceStatus" role="status"></div>
@@ -272,7 +277,7 @@
             </form>
           </div>
           <p class="note">
-            口令以明文保存在本机配置文件中。修改后请重新加载 Agent 的 MCP 服务。
+            密码以明文保存在本机配置文件中。修改后请重新加载 Agent 的 MCP 服务。
           </p>
           <code id="configPath"></code>
         </section>

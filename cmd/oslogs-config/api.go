@@ -46,6 +46,7 @@ func (a *application) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/agents", api(a.scan))
 	mux.HandleFunc("POST /api/config/save", api(a.save))
 	mux.HandleFunc("POST /api/config/test", api(a.test))
+	mux.HandleFunc("POST /api/config/indices", api(a.indices))
 	mux.HandleFunc("POST /api/agents/install", api(a.changeAgent))
 	mux.HandleFunc("POST /api/agents/uninstall", api(a.changeAgent))
 	mux.HandleFunc("POST /api/choose", api(func(*http.Request) (response, error) {
@@ -117,7 +118,8 @@ func (a *application) bootstrap(r *http.Request) (response, error) {
 	}
 	data["agents"] = items["agents"]
 	data["runtime"] = response{"command": a.command, "args": a.args}
-	data["version"] = logsearch.Version
+	data["version"] = ConfiguratorVersion
+	data["mcp_version"] = logsearch.Version
 	data["config_path"] = a.configPath
 	return data, nil
 }
@@ -142,7 +144,7 @@ func (a *application) readDraft(r *http.Request) (config.Config, error) {
 		return config.Config{}, errors.New("配置文件已在其他窗口修改，请刷新后重试")
 	}
 	if len(d.Keep) != len(d.Config.Sources) {
-		return config.Config{}, errors.New("数据源与口令数量不匹配")
+		return config.Config{}, errors.New("数据源与密码数量不匹配")
 	}
 	for i, ref := range d.Keep {
 		s := &d.Config.Sources[i]
@@ -150,11 +152,11 @@ func (a *application) readDraft(r *http.Request) (config.Config, error) {
 			continue
 		}
 		if *ref < 0 || *ref >= len(old.Sources) {
-			return config.Config{}, errors.New("已保存口令无效，请刷新")
+			return config.Config{}, errors.New("已保存密码无效，请刷新")
 		}
 		prev := old.Sources[*ref]
 		if prev.URL != strings.TrimRight(s.URL, "/") || prev.User != s.User {
-			return config.Config{}, errors.New("地址或账号已改变，请重新输入口令")
+			return config.Config{}, errors.New("地址或账号已改变，请重新输入密码")
 		}
 		s.Password = prev.Password
 	}
@@ -185,13 +187,41 @@ func (a *application) test(r *http.Request) (response, error) {
 		return nil, err
 	}
 	if s.User == "" || s.Password == "" {
-		return nil, errors.New("请先填写只读账号和口令")
+		return nil, errors.New("请先填写只读账号和密码")
 	}
 	start := time.Now()
 	if err := logsearch.NewClient(s).TestConnection(); err != nil {
 		return nil, fmt.Errorf("连接失败，%w", err)
 	}
 	return response{"ms": time.Since(start).Milliseconds()}, nil
+}
+
+// indices lists the indices the account can read so the user can pick one
+// instead of typing an index pattern by hand.
+func (a *application) indices(r *http.Request) (response, error) {
+	cfg, err := a.readDraft(r)
+	if err != nil {
+		return nil, err
+	}
+	if len(cfg.Sources) != 1 {
+		return nil, errors.New("请选择一个数据源")
+	}
+	s := cfg.Sources[0]
+	check := s
+	if strings.TrimSpace(check.Index) == "" {
+		check.Index = "*"
+	}
+	if err := config.ValidateSource(check); err != nil {
+		return nil, err
+	}
+	if s.User == "" || s.Password == "" {
+		return nil, errors.New("请先填写只读账号和密码")
+	}
+	names, err := logsearch.NewClient(s).ListIndices()
+	if err != nil {
+		return nil, err
+	}
+	return response{"indices": names}, nil
 }
 
 func (a *application) changeAgent(r *http.Request) (response, error) {

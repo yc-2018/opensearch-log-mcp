@@ -9,12 +9,16 @@ on:
       tag:
         description: Release tag, such as v1.0.0
         required: true
+      mcp_version:
+        description: MCP version embedded in this executable. Leave blank to use the source version for a UI-only release.
+        required: false
 
 permissions:
   contents: read
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  MCP_VERSION: ${{ github.event.inputs.mcp_version }}
 
 jobs:
   build-windows:
@@ -36,13 +40,19 @@ jobs:
             throw 'Expected a tag such as v1.0.3'
           }
           $version = $env:TAG.Substring(1)
-          $flags = "-s -w -X github.com/yc-2018/opensearch-log-mcp/internal/logsearch.Version=$version"
+          $flags = "-s -w -X main.ConfiguratorVersion=$version"
+          $mcpVersion = $env:MCP_VERSION
+          if (!$mcpVersion) {
+            $source = Get-Content -LiteralPath internal/logsearch/mcp.go -Raw -Encoding UTF8
+            if ($source -notmatch 'var Version = "([^"]+)"') { throw 'Could not read MCP source version' }
+            $mcpVersion = $Matches[1]
+          }
+          $flags = "$flags -X github.com/yc-2018/opensearch-log-mcp/internal/logsearch.Version=$mcpVersion"
           go mod verify
           go test -count=1 ./...
           go vet ./...
           $dir = 'dist/oslogs-go'
-          New-Item -ItemType Directory -Path "$dir/server" -Force | Out-Null
-          go build -trimpath -ldflags "$flags" -o "$dir/server/oslogs-mcp.exe" ./cmd/oslogs-mcp
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
           go build -trimpath -ldflags "$flags -H=windowsgui" -o "$dir/配置中心.exe" ./cmd/oslogs-config
           Copy-Item -LiteralPath config.example.json,distribution/使用说明.txt,LICENSE -Destination $dir
           $notices = foreach ($module in 'github.com/pelletier/go-toml/v2','github.com/tailscale/hujson','go.yaml.in/yaml/v3') {
@@ -52,7 +62,7 @@ jobs:
             if (Test-Path -LiteralPath "$root/NOTICE") { Get-Content -LiteralPath "$root/NOTICE" -Encoding UTF8 -Raw }
           }
           $notices | Set-Content -LiteralPath "$dir/THIRD_PARTY_NOTICES.txt" -Encoding UTF8
-          if ((& "$dir/server/oslogs-mcp.exe" --version) -cne $version) { throw 'MCP version mismatch' }
+          if ((& "$dir/配置中心.exe" --mcp-version) -cne $mcpVersion) { throw 'MCP version mismatch' }
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/oslogs-$env:TAG-windows-x64.zip" -Force
       - uses: actions/upload-artifact@v7
         with:
