@@ -130,6 +130,9 @@ func waitForConfiguratorAddress(handle syscall.Handle, candidates []string) (str
 			return "", fmt.Errorf("之前的配置中心窗口已经关闭，请重新双击打开")
 		}
 		if time.Now().After(deadline) {
+			if state, _ := getRegistryValue(registryValueLog); state == stateStarting {
+				return "", fmt.Errorf("配置中心还在启动中，请稍后再双击打开")
+			}
 			return "", fmt.Errorf("配置中心已经启动，但没能读取到它的窗口地址。请关闭“配置中心”进程后重新双击打开")
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -172,9 +175,11 @@ func publishedAddress(candidates []string) (string, bool) {
 
 func (i *configuratorInstance) SetURL(address string) error {
 	var problems []string
+	published := false
 	if err := setRegistryValue(registryValueURL, address); err != nil {
 		problems = append(problems, "注册表："+err.Error())
 	} else {
+		published = true
 		_ = setRegistryValue(registryValueLog, stateReady)
 	}
 	for _, path := range i.candidates {
@@ -186,14 +191,17 @@ func (i *configuratorInstance) SetURL(address string) error {
 			problems = append(problems, err.Error())
 			continue
 		}
+		published = true
 		if i.url == "" {
 			i.url = path
 		}
 	}
-	if len(problems) > 0 {
-		return errors.New(strings.Join(problems, "；"))
+	if published {
+		// The window can be found again, so a fallback that failed does not
+		// need to bother the user.
+		return nil
 	}
-	return nil
+	return errors.New(strings.Join(problems, "；"))
 }
 
 func (i *configuratorInstance) Close() {
