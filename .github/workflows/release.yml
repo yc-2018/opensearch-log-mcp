@@ -62,7 +62,12 @@ jobs:
             if (Test-Path -LiteralPath "$root/NOTICE") { Get-Content -LiteralPath "$root/NOTICE" -Encoding UTF8 -Raw }
           }
           $notices | Set-Content -LiteralPath "$dir/THIRD_PARTY_NOTICES.txt" -Encoding UTF8
-          if ((& "$dir/配置中心.exe" --mcp-version) -cne $mcpVersion) { throw 'MCP version mismatch' }
+          # A windowsgui executable writes to stdout asynchronously, so read the
+          # version from a redirected file instead of capturing the pipeline.
+          Start-Process -FilePath "$dir/配置中心.exe" -ArgumentList '--mcp-version' -NoNewWindow -Wait -RedirectStandardOutput "$dir/mcp-version.txt"
+          $builtVersion = (Get-Content -LiteralPath "$dir/mcp-version.txt" -Raw -Encoding UTF8).Trim()
+          if ($builtVersion -cne $mcpVersion) { throw "MCP version mismatch: $builtVersion" }
+          Remove-Item -LiteralPath "$dir/mcp-version.txt" -Force
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/oslogs-$env:TAG-windows-x64.zip" -Force
       - uses: actions/upload-artifact@v7
         with:

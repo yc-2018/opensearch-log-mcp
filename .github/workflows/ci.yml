@@ -70,4 +70,11 @@ jobs:
           go vet ./...
           New-Item -ItemType Directory -Path build/ci -Force | Out-Null
           go build -trimpath -ldflags "-H=windowsgui" -o build/ci/配置中心.exe ./cmd/oslogs-config
-          if ((& build/ci/配置中心.exe --mcp-version) -ne '1.0.4') { throw 'MCP version test failed' }
+          # A windowsgui executable writes to stdout asynchronously, so read the
+          # version from a redirected file instead of capturing the pipeline.
+          $source = Get-Content -LiteralPath internal/logsearch/mcp.go -Raw -Encoding UTF8
+          if ($source -notmatch 'var Version = "([^"]+)"') { throw 'Could not read the MCP source version' }
+          $expected = $Matches[1]
+          Start-Process -FilePath build/ci/配置中心.exe -ArgumentList '--mcp-version' -NoNewWindow -Wait -RedirectStandardOutput build/ci/mcp-version.txt
+          $mcpVersion = (Get-Content -LiteralPath build/ci/mcp-version.txt -Raw -Encoding UTF8).Trim()
+          if ($mcpVersion -ne $expected) { throw "MCP version test failed: $mcpVersion" }
