@@ -56,7 +56,7 @@ jobs:
           $dir = 'dist/oslogs-go'
           New-Item -ItemType Directory -Path $dir -Force | Out-Null
           go build -trimpath -ldflags "$flags -H=windowsgui" -o "$dir/配置中心.exe" ./cmd/oslogs-config
-          Copy-Item -LiteralPath config.example.json,distribution/使用说明.txt,LICENSE -Destination $dir
+          Copy-Item -LiteralPath config.example.json,distribution/使用说明.txt,distribution/Unblock.bat,LICENSE -Destination $dir
           $notices = foreach ($module in 'github.com/pelletier/go-toml/v2','github.com/tailscale/hujson','go.yaml.in/yaml/v3') {
             $root = go list -m -f '{{ .Dir }}' $module
             go list -m $module
@@ -70,6 +70,42 @@ jobs:
           $builtVersion = (Get-Content -LiteralPath "$dir/mcp-version.txt" -Raw -Encoding UTF8).Trim()
           if ($builtVersion -cne $mcpVersion) { throw "MCP version mismatch: $builtVersion" }
           Remove-Item -LiteralPath "$dir/mcp-version.txt" -Force
+      - name: Sign the executable
+        shell: pwsh
+        env:
+          SIGNING_CERTIFICATE: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE }}
+          SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $OutputEncoding = [System.Text.Encoding]::UTF8
+          # Signing is optional. Without a certificate the release stays
+          # unsigned and Windows keeps showing its publisher warning.
+          if (!$env:SIGNING_CERTIFICATE) {
+            Write-Output 'No signing certificate configured, the release stays unsigned.'
+            exit 0
+          }
+          $dir = 'dist/oslogs-go'
+          $certificate = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          [IO.File]::WriteAllBytes($certificate, [Convert]::FromBase64String($env:SIGNING_CERTIFICATE))
+          $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter 'signtool.exe' -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
+          if (!$signtool) { throw 'signtool.exe was not found on the runner' }
+          $arguments = @('sign', '/fd', 'SHA256', '/td', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/f', $certificate)
+          if ($env:SIGNING_PASSWORD) { $arguments += @('/p', $env:SIGNING_PASSWORD) }
+          $arguments += "$dir/配置中心.exe"
+          & $signtool.FullName @arguments
+          if ($LASTEXITCODE -ne 0) { throw 'Signing the executable failed' }
+          & $signtool.FullName verify /pa "$dir/配置中心.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Verifying the signature failed' }
+          Remove-Item -LiteralPath $certificate -Force
+      - name: Package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $OutputEncoding = [System.Text.Encoding]::UTF8
+          $dir = 'dist/oslogs-go'
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/oslogs-$env:TAG-windows-x64.zip" -Force
       - name: Extract release notes
         shell: pwsh

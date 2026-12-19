@@ -51,6 +51,8 @@ go build -o build/dev/配置中心.exe ./cmd/oslogs-config
 
 Maintainers publish Windows ZIP files by pushing an annotated `vX.Y.Z` tag. GitHub Actions tests and builds the release, then attaches the ZIP and a SHA-256 checksum file. The workflow is in `.github/workflows/release.yml`.
 
+The workflow signs the executable when the `WINDOWS_SIGNING_CERTIFICATE` and `WINDOWS_SIGNING_PASSWORD` secrets are configured, and ships an unsigned package otherwise. See [docs/SIGNING.md](docs/SIGNING.md) for the certificate setup and for the alternatives that work without a certificate.
+
 Before tagging:
 
 - Add a section for the new version to `CHANGELOG.md`. The release workflow copies that section into the release notes, so the wording there is what users read on the release page.

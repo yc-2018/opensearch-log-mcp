@@ -23,7 +23,7 @@ import (
 	"github.com/yc-2018/opensearch-log-mcp/internal/mcpapp"
 )
 
-var ConfiguratorVersion = "1.0.6"
+var ConfiguratorVersion = "1.0.7"
 
 type application struct {
 	configPath, command, token string
@@ -40,6 +40,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	// Windows marks every downloaded file with a zone identifier, and
+	// SmartScreen blocks unsigned programs that still carry it. Clearing the
+	// mark keeps the next start of this program free of that prompt.
+	clearDownloadMarkQuietly(executable)
 	mcpMode := isMCPInvocation(executable, os.Args[1:])
 	if len(os.Args) == 2 && os.Args[1] == "--mcp-version" {
 		fmt.Println(logsearch.Version)
@@ -114,13 +118,17 @@ func run(noOpen, portable bool) error {
 	app.lastUsed.Store(time.Now().Unix())
 	address := "http://" + listener.Addr().String() + "/#" + app.token
 	if err := instance.SetURL(address); err != nil {
-		// The address file only helps a second launch find this window.
-		// Losing it must not stop the configurator.
+		// The address only helps a second launch find this window. Losing
+		// it must not stop the configurator, but the user should know that
+		// a second double click will not find the window again.
 		fmt.Fprintln(os.Stderr, "无法写入运行状态文件：", err)
+		if !noOpen {
+			showError("无法记录配置中心窗口地址。\n\n" + err.Error() + "\n\n配置中心仍可正常使用，但再次双击将无法找回这个窗口。")
+		}
 	}
 	if noOpen {
 		fmt.Println(address)
-	} else if err := openBrowser(address); err != nil {
+	} else if err := openBrowser(address, browserProfileDirectory(runtimeInstallDirectory(exe, portable))); err != nil {
 		return fmt.Errorf("打开配置中心失败：%w", err)
 	}
 	if updateWarning != nil && !noOpen {
@@ -142,6 +150,15 @@ func run(noOpen, portable bool) error {
 			return srv.Shutdown(shutdown)
 		}
 	}
+}
+
+// browserProfileDirectory keeps the browser profile of the configuration
+// window beside the other files of the installation.
+func browserProfileDirectory(installDir string) string {
+	if installDir == "" {
+		installDir = os.TempDir()
+	}
+	return filepath.Join(installDir, "edge-profile")
 }
 
 // versionOutput reports the version that matches the role of the running
@@ -168,7 +185,12 @@ func mcpArguments(args []string) []string {
 	return args
 }
 
-func openBrowser(address string) error {
+// openBrowser shows the configuration window in a browser profile of its
+// own. A separate profile keeps the window apart from the browsing session
+// of the user, and it also works when an already running browser was
+// started with administrator rights, which would otherwise block the
+// window from opening.
+func openBrowser(address, profileDir string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
@@ -179,7 +201,13 @@ func openBrowser(address string) error {
 			}
 			edge := filepath.Join(root, "Microsoft", "Edge", "Application", "msedge.exe")
 			if fileExists(edge) {
-				app := exec.Command(edge, "--app="+address, "--window-size=1200,840")
+				app := exec.Command(edge,
+					"--app="+address,
+					"--window-size=1200,840",
+					"--user-data-dir="+profileDir,
+					"--no-first-run",
+					"--no-default-browser-check",
+				)
 				if err := app.Start(); err == nil {
 					return app.Process.Release()
 				}

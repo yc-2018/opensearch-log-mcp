@@ -33,6 +33,9 @@ func prepareMCPRuntime(exe string, portable bool) (string, []string, error, erro
 	}
 	dir := filepath.Join(local, "opensearch-log-mcp")
 	target := filepath.Join(dir, "server", serverFileName)
+	// The installed service is a copy of a downloaded program, so it can
+	// still carry the mark that makes SmartScreen ask about it.
+	clearDownloadMarkQuietly(target)
 	if sameWindowsPath(exe, target) {
 		warning := applyPendingUpdate(dir)
 		return target, nil, warning, nil
@@ -54,6 +57,9 @@ func prepareMCPRuntime(exe string, portable bool) (string, []string, error, erro
 		}
 		return exe, []string{"--mcp"}, warning, nil
 	}
+	// The copy keeps the mark of the download, so drop it before the file
+	// takes the place of the installed service.
+	clearDownloadMarkQuietly(target + ".pending")
 	if warning := applyPendingUpdate(dir); warning != nil {
 		if fileExists(target) {
 			return target, nil, warning, nil
