@@ -1,5 +1,8 @@
 # OpenSearch 日志 MCP
 
+[![CI](https://github.com/yc-2018/opensearch-log-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yc-2018/opensearch-log-mcp/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/yc-2018/opensearch-log-mcp)](https://github.com/yc-2018/opensearch-log-mcp/releases/latest)
+
 通过本机 stdio 给 Agent 提供 7 个只读日志工具。MCP 服务端和配置中心均由 Go 编译，配置中心内嵌 HTML、CSS、JavaScript 与图标。发行包无需安装 Go、Python 或 Node.js。
 
 ## Windows 快速开始
@@ -101,6 +104,10 @@ go build -o build/dev/配置中心.exe ./cmd/oslogs-config
 `oslogs-mcp.exe --list-tools` 离线列出工具，`--selftest` 验证默认源的访问权限，`--version` 打印版本。省略参数时启动 stdio 服务，诊断信息发往 stderr。
 
 GitHub Actions 根据 `vX.Y.Z` 标签或手动指定的版本构建 Windows x64 ZIP，运行测试、校验依赖、注入版本号并为 ZIP 生成 SHA-256 校验文件。详见 [发行工作流](.github/workflows/release.yml)。
+
+## 参与开发与安全报告
+
+提交问题或改动前，请阅读[贡献指南](CONTRIBUTING.md)。安全漏洞请使用 [GitHub 私密漏洞报告](https://github.com/yc-2018/opensearch-log-mcp/security/advisories/new)。
 
 ## 许可证
 
