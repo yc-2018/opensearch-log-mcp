@@ -33,7 +33,7 @@ jobs:
           [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
           $OutputEncoding = [System.Text.Encoding]::UTF8
           if ($env:TAG -cnotmatch '^v\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$') {
-            throw 'Expected a tag such as v1.0.2'
+            throw 'Expected a tag such as v1.0.3'
           }
           $version = $env:TAG.Substring(1)
           $flags = "-s -w -X github.com/yc-2018/opensearch-log-mcp/internal/logsearch.Version=$version"
