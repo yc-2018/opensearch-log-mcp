@@ -155,6 +155,9 @@ func cleanInstallError(err error) error {
 func applyPendingUpdate(base string) error {
 	pending := filepath.Join(base, "server", serverFileName+".pending")
 	if !fileExists(pending) {
+		// A leftover marker without a pending file means an earlier update
+		// was already installed.
+		_ = os.Remove(pending + ".version")
 		return nil
 	}
 	marker := pending + ".version"

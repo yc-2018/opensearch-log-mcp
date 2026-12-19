@@ -14,14 +14,25 @@ import (
 )
 
 type configuratorInstance struct {
-	mutex syscall.Handle
-	url   string
+	mutex      syscall.Handle
+	url        string
+	candidates []string
+}
+
+// urlCandidates lists the places that can hold the address of the running
+// window. The install folder is preferred; a protected folder falls back to
+// the temporary folder so a second launch still finds this window.
+func urlCandidates(installDir string) []string {
+	return []string{
+		filepath.Join(installDir, "configurator.url"),
+		filepath.Join(os.TempDir(), "opensearch-log-mcp-configurator.url"),
+	}
 }
 
 func startConfiguratorInstance(installDir string, noOpen, _ bool) (*configuratorInstance, bool, error) {
-	urlPath := filepath.Join(installDir, "configurator.url")
+	candidates := urlCandidates(installDir)
 	if noOpen {
-		return &configuratorInstance{url: urlPath}, true, nil
+		return &configuratorInstance{url: candidates[0], candidates: candidates}, true, nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -37,7 +48,7 @@ func startConfiguratorInstance(installDir string, noOpen, _ bool) (*configurator
 	if handle == 0 {
 		return nil, false, callErr
 	}
-	instance := &configuratorInstance{mutex: syscall.Handle(handle), url: urlPath}
+	instance := &configuratorInstance{mutex: syscall.Handle(handle), url: candidates[0], candidates: candidates}
 	if callErr != syscall.Errno(183) {
 		return instance, true, nil
 	}
@@ -46,8 +57,11 @@ func startConfiguratorInstance(installDir string, noOpen, _ bool) (*configurator
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		address, err := os.ReadFile(urlPath)
-		if err == nil && strings.HasPrefix(string(address), "http://127.0.0.1:") {
+		for _, path := range candidates {
+			address, err := os.ReadFile(path)
+			if err != nil || !strings.HasPrefix(string(address), "http://127.0.0.1:") {
+				continue
+			}
 			if err := openBrowser(strings.TrimSpace(string(address))); err != nil {
 				return nil, false, err
 			}
@@ -59,10 +73,25 @@ func startConfiguratorInstance(installDir string, noOpen, _ bool) (*configurator
 }
 
 func (i *configuratorInstance) SetURL(address string) error {
-	if err := os.MkdirAll(filepath.Dir(i.url), 0700); err != nil {
-		return err
+	var lastErr error
+	for _, path := range i.candidates {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			lastErr = err
+			continue
+		}
+		if err := os.WriteFile(path, []byte(address+"\n"), 0600); err != nil {
+			lastErr = err
+			continue
+		}
+		i.url = path
+		for _, other := range i.candidates {
+			if other != path {
+				_ = os.Remove(other)
+			}
+		}
+		return nil
 	}
-	return os.WriteFile(i.url, []byte(address+"\n"), 0600)
+	return lastErr
 }
 
 func (i *configuratorInstance) Close() {
