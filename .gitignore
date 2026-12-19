@@ -8,6 +8,7 @@ config.local.json
 *.exe
 *.test
 *.out
+cmd/oslogs-config/icons/windows/*.syso
 
 # Python 旧版及编辑器缓存
 .venv/

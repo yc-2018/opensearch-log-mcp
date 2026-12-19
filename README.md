@@ -6,6 +6,8 @@
 
 解压整个 `oslogs-<tag>-windows-x64.zip`，保留 `server` 子目录，双击 `配置中心.exe`。
 
+Windows SmartScreen 可能提示“无法识别的应用”。这是未签名应用的发布者信誉提示。检查发布页上的 SHA-256 后，可在“更多信息”中选择“仍要运行”。该提示不会因加入程序图标而消失。
+
 1. **添加数据源**。填写 OpenSearch Dashboards 的 URL、只读账号、口令、索引模式和默认时间窗。点击“测试连接”检查登录及索引读取权限，再点击“保存全部”。切换页面时保留草稿，接入 Agent 不会保存草稿。
 2. **接入 Agent**。选择“全局”或“当前项目”，找到客户端并点击“一键接入”。项目范围需要先选择文件夹。未检测到的客户端也可确认后写入。
 3. **验证**。重载 MCP 或重启 Agent，按客户端要求信任项目或批准服务。检查工具列表，询问“用 oslogs 列出可用数据源”。之后可以尝试“查昨天的错误日志”。
@@ -13,7 +15,7 @@
 
 ### 安装与迁移
 
-- 默认安装到 `%LOCALAPPDATA%\opensearch-log-mcp`。再次双击新版解压包的程序即可更新，原有 `server\config.local.json` 会保留。配置中心首选 Edge 独立窗口，若不可用则打开默认浏览器。仅监听本机回环地址，点击退出或空闲约 30 分钟后关停。Agent 自己启动 MCP 进程。
+- 默认安装到 `%LOCALAPPDATA%\opensearch-log-mcp`。启动时先比较已安装版本号，相同则直接打开现有配置中心。发现新版本时只复制发生变化的程序和发行文件，原有 `server\config.local.json` 会保留。若 Windows 拒绝写入，配置中心会说明失败并继续打开已安装版本。正在运行的 MCP 程序先暂存更新，Agent 退出后再次打开配置中心完成替换。配置中心首选 Edge 独立窗口，若不可用则打开默认浏览器。仅监听本机回环地址，点击退出或空闲约 30 分钟后关停。Agent 自己启动 MCP 进程。
 - 沿用旧版 Windows 发行包的服务程序路径。过去从源码运行的 Agent 若显示“命令不同”，先核对同名条目。确认不再需要后点击“移除”，再用“一键接入”指向新版。原始数据源文件可以通过 `OSB_CONFIG` 指定。
 - 便携运行使用 `.\配置中心.exe --portable`，此时请保持程序位置不变。移动目录后需要同步更新 Agent 的启动路径。
 - 口令以明文保存在本机配置文件。请使用只读账户和 HTTPS，限制文件访问权限，勿在聊天中粘贴本机配置。配置中心不会将已保存的口令返回给页面。更换地址或账号时需重新输入口令。
@@ -98,7 +100,7 @@ go build -o build/dev/配置中心.exe ./cmd/oslogs-config
 
 `oslogs-mcp.exe --list-tools` 离线列出工具，`--selftest` 验证默认源的访问权限，`--version` 打印版本。省略参数时启动 stdio 服务，诊断信息发往 stderr。
 
-GitHub Actions 根据 `vX.Y.Z` 标签或手动指定的版本构建 Windows x64 ZIP，运行测试、校验依赖并注入版本号。详见 [发行工作流](.github/workflows/release.yml)。
+GitHub Actions 根据 `vX.Y.Z` 标签或手动指定的版本构建 Windows x64 ZIP，运行测试、校验依赖、注入版本号并为 ZIP 生成 SHA-256 校验文件。详见 [发行工作流](.github/workflows/release.yml)。
 
 ## 许可证
 

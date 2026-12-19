@@ -33,7 +33,7 @@ jobs:
           [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
           $OutputEncoding = [System.Text.Encoding]::UTF8
           if ($env:TAG -cnotmatch '^v\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$') {
-            throw 'Expected a tag such as v1.0.0'
+            throw 'Expected a tag such as v1.0.1'
           }
           $version = $env:TAG.Substring(1)
           $flags = "-s -w -X github.com/yc-2018/opensearch-log-mcp/internal/logsearch.Version=$version"
@@ -70,6 +70,11 @@ jobs:
         with:
           name: release-package
           path: artifacts
+      - name: Generate SHA-256
+        shell: bash
+        run: |
+          cd artifacts
+          sha256sum *.zip > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
@@ -78,6 +83,8 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(env.TAG, '-') }}
-          files: artifacts/*.zip
+          files: |
+            artifacts/*.zip
+            artifacts/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -50,11 +50,12 @@ func run(noOpen, portable bool) error {
 		return err
 	}
 	if !portable {
-		if launched, err := installOrUpdate(exe); err != nil || launched {
+		if launched, err := installOrUpdate(exe, noOpen); err != nil || launched {
 			return err
 		}
 	}
 	base := filepath.Dir(exe)
+	updateWarning := applyPendingUpdate(base)
 	command, args := resolveRuntime(base)
 	if command == "" {
 		return errors.New("未找到 oslogs-mcp 服务程序。请完整解压发行包后启动配置中心。")
@@ -90,6 +91,13 @@ func run(noOpen, portable bool) error {
 		fmt.Println(address)
 	} else if err := openBrowser(address); err != nil {
 		return fmt.Errorf("打开配置中心失败：%w", err)
+	}
+	if updateWarning != nil {
+		if noOpen {
+			fmt.Fprintln(os.Stderr, updateWarning)
+		} else {
+			showError(updateWarning.Error())
+		}
 	}
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()

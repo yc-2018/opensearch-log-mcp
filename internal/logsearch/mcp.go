@@ -14,7 +14,7 @@ import (
 const ServerName = "opensearch-logs"
 
 // Version is set by the release build with -ldflags -X.
-var Version = "1.0.0"
+var Version = "1.0.1"
 
 type ClientCache struct {
 	mu      sync.Mutex
