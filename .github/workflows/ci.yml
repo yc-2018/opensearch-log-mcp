@@ -50,6 +50,33 @@ jobs:
       - name: Scan Go module dependencies
         run: govulncheck ./cmd/... ./internal/...
 
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: true
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "以下文件未按 gofmt 格式化："
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: Module files
+        run: go mod tidy -diff
+      - name: Line endings
+        run: |
+          files=$(grep -rIl $'\r' --exclude-dir=.git . | grep -Ev '\.(bat|cmd|ps1)$' || true)
+          if [ -n "$files" ]; then
+            echo "以下文件包含 CRLF 行尾："
+            echo "$files"
+            exit 1
+          fi
+
   test-windows:
     runs-on: windows-latest
     steps:

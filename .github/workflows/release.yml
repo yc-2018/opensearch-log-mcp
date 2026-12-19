@@ -25,6 +25,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.12'
@@ -69,10 +71,36 @@ jobs:
           if ($builtVersion -cne $mcpVersion) { throw "MCP version mismatch: $builtVersion" }
           Remove-Item -LiteralPath "$dir/mcp-version.txt" -Force
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/oslogs-$env:TAG-windows-x64.zip" -Force
+      - name: Extract release notes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $OutputEncoding = [System.Text.Encoding]::UTF8
+          $version = $env:TAG.Substring(1)
+          $changelog = Get-Content -LiteralPath CHANGELOG.md -Raw -Encoding UTF8
+          $pattern = '(?ms)^## \[' + [regex]::Escape($version) + '\].*?(?=^## \[|\z)'
+          $match = [regex]::Match($changelog, $pattern)
+          if ($match.Success) {
+            $notes = $match.Value.Trim()
+          } else {
+            $notes = "## $version`n`n此版本暂无变更日志。"
+          }
+          $previous = (git describe --tags --abbrev=0 'HEAD^' 2>$null)
+          if ($previous) {
+            $notes += "`n`n**完整变更**：https://github.com/$env:GITHUB_REPOSITORY/compare/$previous...$($env:TAG)"
+          }
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          Set-Content -LiteralPath 'dist/release-notes.md' -Value $notes -Encoding UTF8
       - uses: actions/upload-artifact@v7
         with:
           name: release-package
           path: dist/oslogs-*-windows-x64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: dist/release-notes.md
           if-no-files-found: error
 
   release:
@@ -81,10 +109,17 @@ jobs:
     needs: build-windows
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           name: release-package
           path: artifacts
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: .
       - name: Generate SHA-256
         shell: bash
         run: |
@@ -95,7 +130,7 @@ jobs:
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
-          generate_release_notes: true
+          body_path: release-notes.md
           draft: false
           prerelease: ${{ contains(env.TAG, '-') }}
           files: |
