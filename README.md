@@ -103,7 +103,7 @@ go build -o build/dev/配置中心.exe ./cmd/oslogs-config
 
 `oslogs-mcp.exe --list-tools` 离线列出工具，`--selftest` 验证默认源的访问权限，`--version` 打印版本。省略参数时启动 stdio 服务，诊断信息发往 stderr。
 
-GitHub Actions 根据 `vX.Y.Z` 标签或手动指定的版本构建 Windows x64 ZIP，运行测试、校验依赖、注入版本号并为 ZIP 生成 SHA-256 校验文件。详见 [发行工作流](.github/workflows/release.yml)。
+GitHub Actions 根据 `vX.Y.Z` 标签或手动指定的版本构建 Windows x64 ZIP，发布构建固定使用已修复安全公告的 Go 1.26.12。提交和每周计划任务会运行跨平台测试、竞态检测及 `govulncheck` 源码扫描。发行 ZIP 附 SHA-256 校验文件。详见 [CI 工作流](.github/workflows/ci.yml) 与 [发行工作流](.github/workflows/release.yml)。
 
 ## 参与开发与安全报告
 
