@@ -54,7 +54,7 @@ jobs:
           $notices | Set-Content -LiteralPath "$dir/THIRD_PARTY_NOTICES.txt" -Encoding UTF8
           if ((& "$dir/server/oslogs-mcp.exe" --version) -cne $version) { throw 'MCP version mismatch' }
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/oslogs-$env:TAG-windows-x64.zip" -Force
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-package
           path: dist/oslogs-*-windows-x64.zip
