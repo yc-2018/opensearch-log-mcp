@@ -23,7 +23,7 @@ import (
 	"github.com/yc-2018/opensearch-log-mcp/internal/mcpapp"
 )
 
-var ConfiguratorVersion = "1.0.7"
+var ConfiguratorVersion = "1.0.8"
 
 type application struct {
 	configPath, command, token string

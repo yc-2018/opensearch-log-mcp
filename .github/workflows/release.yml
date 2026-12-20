@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -70,7 +71,47 @@ jobs:
           $builtVersion = (Get-Content -LiteralPath "$dir/mcp-version.txt" -Raw -Encoding UTF8).Trim()
           if ($builtVersion -cne $mcpVersion) { throw "MCP version mismatch: $builtVersion" }
           Remove-Item -LiteralPath "$dir/mcp-version.txt" -Force
+      # SignPath signs the artifact after it is stored as a GitHub artifact.
+      # It stays inactive until the repository variables are filled in after
+      # SignPath approves the project, see docs/SIGNING.md.
+      - name: Upload the unsigned executable
+        id: upload-unsigned
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-configurator
+          path: dist/oslogs-go/配置中心.exe
+          if-no-files-found: error
+      - name: Sign with SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed
+      - name: Verify the signed executable
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $OutputEncoding = [System.Text.Encoding]::UTF8
+          $signed = Get-ChildItem -Path dist/signed -Filter '配置中心.exe' -Recurse | Select-Object -First 1
+          if (!$signed) { throw 'SignPath did not return a signed executable' }
+          Copy-Item -LiteralPath $signed.FullName -Destination 'dist/oslogs-go/配置中心.exe' -Force
+          $status = (Get-AuthenticodeSignature -LiteralPath 'dist/oslogs-go/配置中心.exe').Status
+          if ($status -ne 'Valid') { throw "Signed executable has status $status" }
+          Write-Output "Signature status: $status"
+      # Fallback for a certificate that can still be exported as a PFX file.
+      # Certificates issued after June 2023 keep the private key in hardware,
+      # so most publishers use SignPath or a cloud signing service instead.
       - name: Sign the executable
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID == '' }}
         shell: pwsh
         env:
           SIGNING_CERTIFICATE: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE }}

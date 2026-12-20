@@ -128,6 +128,8 @@ GitHub Actions 根据 `vX.Y.Z` 标签或手动指定的版本构建 Windows x64 
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 本地校验方式、图标生成与发布流程 |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 社区行为准则与举报方式 |
 | [SECURITY.md](SECURITY.md) | 漏洞报告渠道与需要提供的信息 |
+| [CODE_SIGNING.md](CODE_SIGNING.md) | 代码签名策略 |
+| [docs/SIGNING.md](docs/SIGNING.md) | 签名方案对比与配置步骤 |
 
 问题反馈使用[缺陷报告](.github/ISSUE_TEMPLATE/bug_report.yml)或[功能建议](.github/ISSUE_TEMPLATE/feature_request.yml)模板，使用方法类问题可以发到 [Discussions](https://github.com/yc-2018/opensearch-log-mcp/discussions)。
 
