@@ -57,6 +57,7 @@ async function busy(button, fn) {
 function navigate(next) {
   if (!state) return;
   page = next;
+  document.body.dataset.page = page;
   for (const btn of document.querySelectorAll("[data-page]")) {
     const active = btn.dataset.page === page;
     btn.classList.toggle("active", active);
@@ -79,7 +80,7 @@ function heading() {
   }[page];
   $("description").textContent = {
     agents: `检测到 ${items.filter((a) => a.installed).length} 个客户端 · ${scope === "global" ? "全局" : "项目"}已接入 ${count} 个`,
-    sources: `共 ${state.config.sources.length} 个数据源 · 已启用 ${enabled} 个${dirty ? " · 更改未保存" : ""}`,
+    sources: `共 ${state.config.sources.length} 个 · 已启用 ${enabled} 个${dirty ? " · 更改未保存" : ""}`,
     guide: "配置连接后，通过 Agent 查询 OpenSearch 日志。",
   }[page];
 }
@@ -96,8 +97,44 @@ window.addEventListener("beforeunload", (e) => {
     e.returnValue = true;
   }
 });
-function confirmDiscard() {
-  return !dirty || confirm("数据源还有未保存的更改。确定放弃吗？");
+let confirmResolve = null;
+function askConfirm({
+  title,
+  message = "",
+  detail = "",
+  confirmText = "确定",
+  danger = false,
+}) {
+  const dialog = $("confirmDialog");
+  $("confirmTitle").textContent = title;
+  $("confirmMessage").textContent = message;
+  $("confirmMessage").hidden = !message;
+  $("confirmDetail").textContent = detail;
+  $("confirmDetail").hidden = !detail;
+  $("confirmOk").textContent = confirmText;
+  $("confirmOk").className = danger ? "danger" : "primary";
+  dialog.returnValue = "cancel";
+  return new Promise((resolve) => {
+    confirmResolve = resolve;
+    dialog.showModal();
+    $("confirmCancel").focus();
+  });
+}
+$("confirmCancel").onclick = () => $("confirmDialog").close("cancel");
+$("confirmOk").onclick = () => $("confirmDialog").close("confirm");
+$("confirmDialog").addEventListener("close", () => {
+  const resolve = confirmResolve;
+  confirmResolve = null;
+  if (resolve) resolve($("confirmDialog").returnValue === "confirm");
+});
+async function confirmDiscard() {
+  if (!dirty) return true;
+  return askConfirm({
+    title: "放弃未保存的修改？",
+    message: "数据源还有未保存的更改。确定放弃吗？",
+    confirmText: "放弃修改",
+    danger: true,
+  });
 }
 function acceptConfig(data) {
   Object.assign(state, data);
@@ -112,7 +149,7 @@ function acceptConfig(data) {
   showSource(current);
 }
 async function load() {
-  if (!confirmDiscard()) return;
+  if (!(await confirmDiscard())) return;
   $("content").inert = true;
   $("error").hidden = true;
   try {
@@ -250,21 +287,24 @@ function drawAgents() {
           (mismatch
             ? "\n这个同名条目的启动命令与当前版本不同。确认移除后，可重新接入新版。"
             : "");
-        if (
-          remove &&
-          !confirm(
-            `从 ${a.name} 的${local ? "项目" : "全局"}配置移除 oslogs？\n${path}${extra}\n其他服务将保留。`,
-          )
-        )
-          return;
-        if (
-          !remove &&
-          (!a.installed || a.id === "dsh") &&
-          !confirm(
-            `将为 ${a.name} 添加 oslogs，保留已有服务。\n${path}${extra}`,
-          )
-        )
-          return;
+        if (remove) {
+          const ok = await askConfirm({
+            title: `移除 ${a.name} 的 oslogs？`,
+            message: `从${local ? "项目" : "全局"}配置中移除 oslogs。`,
+            detail: `${path}${extra}\n其他服务将保留。`,
+            confirmText: "移除",
+            danger: true,
+          });
+          if (!ok) return;
+        } else if (!a.installed || a.id === "dsh") {
+          const ok = await askConfirm({
+            title: `接入 ${a.name}？`,
+            message: `将为 ${a.name} 添加 oslogs，保留已有服务。`,
+            detail: `${path}${extra}`,
+            confirmText: "一键接入",
+          });
+          if (!ok) return;
+        }
         await api("agents/" + (remove ? "uninstall" : "install"), request);
         await scan(project);
         toast(
@@ -453,13 +493,17 @@ $("addSource").onclick = () => {
   showSource(items.length - 1);
   $("sourceName").focus();
 };
-$("deleteSource").onclick = () => {
+$("deleteSource").onclick = async () => {
   const items = state.config.sources;
-  if (
-    items.length < 2 ||
-    !confirm("删除这个数据源？点击“保存全部”后才会生效。")
-  )
-    return;
+  if (items.length < 2) return;
+  const ok = await askConfirm({
+    title: "删除这个数据源？",
+    message: `将从列表中删除“${items[current].name || "未命名"}”。`,
+    detail: "点击“保存全部”后才会生效。",
+    confirmText: "删除",
+    danger: true,
+  });
+  if (!ok) return;
   items.splice(current, 1);
   state.keep.splice(current, 1);
   if (current === primary) primary = -1;
@@ -571,7 +615,7 @@ $("update").onclick = (e) =>
 $("dismiss").onclick = () => $("updates").close();
 $("quit").onclick = (e) =>
   busy(e.currentTarget, async () => {
-    if (!confirmDiscard()) return;
+    if (!(await confirmDiscard())) return;
     await api("quit", {});
     dirty = false;
     sessionStorage.removeItem("oslogs");
@@ -579,6 +623,37 @@ $("quit").onclick = (e) =>
     done.append(
       el("h2", "配置中心已退出"),
       el("p", "可以关闭此窗口。已配置的 Agent 可继续使用 oslogs。"),
+    );
+    document.body.replaceChildren(done);
+  });
+$("removeMCP").onclick = (e) =>
+  busy(e.currentTarget, async () => {
+    if (!state) throw Error("请等待配置加载完成");
+    const first = await askConfirm({
+      title: "移除 MCP 功能？",
+      message: "将清除所有 Agent 中的 oslogs 接入，并删除本机 MCP 的全部数据。",
+      detail:
+        "会删除：\n• 全部数据源、账号和密码\n• Agent 全局配置及当前项目中的 oslogs 条目\n• 已安装的 MCP 服务、备份、配置和缓存" +
+        (dirty ? "\n\n当前未保存的更改也会被丢弃。" : ""),
+      confirmText: "继续",
+      danger: true,
+    });
+    if (!first) return;
+    const second = await askConfirm({
+      title: "最后确认：永久清除所有 MCP 数据？",
+      message: "此操作不可恢复。确认后将立即删除所有本机 MCP 数据，并关闭配置中心。",
+      detail: "删除后 Agent 将无法再调用 oslogs。如需使用，可以重新打开配置中心并保存数据源。",
+      confirmText: "确认全部清除",
+      danger: true,
+    });
+    if (!second) return;
+    await api("remove-all", { project: project || "" });
+    dirty = false;
+    sessionStorage.removeItem("oslogs");
+    const done = el("div", null, "empty");
+    done.append(
+      el("h2", "MCP 已移除"),
+      el("p", "所有 MCP 数据已清除，窗口即将自动关闭。"),
     );
     document.body.replaceChildren(done);
   });

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -60,11 +61,67 @@ func DefaultPath() string {
 	if path := os.Getenv(EnvironmentConfig); path != "" {
 		return path
 	}
+	if runtime.GOOS == "windows" {
+		// Keep the shared configuration in a folder writable even when the
+		// configurator was unpacked into a Low-integrity folder (for example
+		// a browser download marked by Windows). The MCP service runs at the
+		// normal user integrity level and can read this file as well.
+		if local := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(local) {
+			return filepath.Join(filepath.Dir(local), "LocalLow", "opensearch-log-mcp", "config.local.json")
+		}
+		if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+			return filepath.Join(home, "AppData", "LocalLow", "opensearch-log-mcp", "config.local.json")
+		}
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return "config.local.json"
 	}
 	return filepath.Join(filepath.Dir(exe), "config.local.json")
+}
+
+// MigrateLegacyWindows copies the configuration used by earlier versions
+// from the installed MCP service folder into the shared LocalLow location.
+// It copies the exact bytes and never overwrites an existing new file.
+func MigrateLegacyWindows(path string) error {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	local := os.Getenv("LOCALAPPDATA")
+	if !filepath.IsAbs(local) {
+		return nil
+	}
+	legacy := filepath.Join(local, "opensearch-log-mcp", "server", "config.local.json")
+	if filepath.Clean(legacy) == filepath.Clean(path) {
+		return nil
+	}
+	data, err := os.ReadFile(legacy)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".oslogs-migrate-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
 
 // Load applies process overrides only to the MCP runtime, never the editor.

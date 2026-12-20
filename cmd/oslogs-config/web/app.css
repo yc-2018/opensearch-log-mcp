@@ -191,6 +191,13 @@ nav svg {
   width: 14px;
   margin-left: auto;
 }
+#removeMCP {
+  color: #ffc2c2;
+}
+#removeMCP:hover {
+  color: #ffe3e3;
+  background: #4c242a;
+}
 .connection {
   display: flex;
   gap: 9px;
@@ -475,10 +482,13 @@ article {
 .fields .row {
   display: flex;
   gap: 8px;
+  padding: 0;
+  justify-content: flex-start;
 }
 .fields .row input {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
+  width: auto;
 }
 select {
   font: inherit;
@@ -568,6 +578,77 @@ dialog {
 }
 dialog::backdrop {
   background: #0f273560;
+}
+.confirm-dialog {
+  width: min(470px, 92vw);
+  padding: 24px;
+}
+.confirm-head {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.confirm-icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #176b5d;
+  background: var(--mint);
+}
+.confirm-icon svg {
+  width: 21px;
+  height: 21px;
+}
+.confirm-dialog h2 {
+  font-size: 18px;
+}
+#confirmMessage {
+  margin-top: 5px;
+  color: var(--muted);
+}
+.confirm-detail {
+  margin-top: 15px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f7fafb;
+  color: #42555d;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 150px;
+  overflow: auto;
+}
+.confirm-dialog .confirm-actions {
+  margin-top: 22px;
+  padding-top: 0;
+  border-top: 0;
+  justify-content: flex-end;
+}
+.confirm-dialog .confirm-actions button {
+  min-width: 78px;
+}
+#confirmOk.danger {
+  color: white;
+  background: #b13e3e;
+  border-color: #b13e3e;
+}
+#confirmOk.danger:hover {
+  background: #9d3030;
+}
+#tips blockquote {
+  margin: 14px 0;
+  padding: 12px 15px;
+  border-left: 3px solid #63bba9;
+  border-radius: 0 8px 8px 0;
+  background: #f2faf8;
+  color: #234b46;
+  font-size: 13px;
+  line-height: 1.7;
 }
 #promptText {
   margin-top: 18px;
@@ -808,4 +889,74 @@ dialog::backdrop {
 }
 .row .warn {
   cursor: help;
+}
+
+/* The sources page keeps the list and the editor in two independent scroll
+   panes, so the source list does not disappear while editing a long form. */
+body[data-page="sources"] main {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+body[data-page="sources"] #title {
+  display: none;
+}
+body[data-page="sources"] main > header {
+  width: 100%;
+}
+body[data-page="sources"] #content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+body[data-page="sources"] #sources {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+body[data-page="sources"] .layout {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+body[data-page="sources"] .layout > div {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+body[data-page="sources"] #sourceList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 6px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #b9cacc transparent;
+}
+body[data-page="sources"] #sourceForm {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #b9cacc transparent;
+}
+@media (max-width: 920px) {
+  body[data-page="sources"] .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  body[data-page="sources"] .layout > div {
+    max-height: 150px;
+  }
+  body[data-page="sources"] #sourceList {
+    display: flex;
+    gap: 8px;
+    overflow: auto;
+  }
 }

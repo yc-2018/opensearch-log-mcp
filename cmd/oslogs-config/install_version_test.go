@@ -1,8 +1,6 @@
 package main
 
 import (
-	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/yc-2018/opensearch-log-mcp/internal/logsearch"
@@ -33,21 +31,5 @@ func TestNewerVersionComparesBuilds(t *testing.T) {
 		if got := newerVersion(tc.candidate, tc.current); got != tc.want {
 			t.Fatalf("newerVersion(%q, %q) = %v, want %v", tc.candidate, tc.current, got, tc.want)
 		}
-	}
-}
-
-func TestPortableRuntimeStaysNextToTheExecutable(t *testing.T) {
-	base := t.TempDir()
-	executable := filepath.Join(base, "配置中心.exe")
-	if got := runtimeInstallDirectory(executable, true); got != base {
-		t.Fatalf("portable directory = %q, want %q", got, base)
-	}
-	if runtime.GOOS != "windows" {
-		return
-	}
-	t.Setenv("LOCALAPPDATA", base)
-	want := filepath.Join(base, "opensearch-log-mcp")
-	if got := runtimeInstallDirectory(executable, false); got != want {
-		t.Fatalf("installed directory = %q, want %q", got, want)
 	}
 }

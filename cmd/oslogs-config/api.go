@@ -49,6 +49,7 @@ func (a *application) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/config/indices", api(a.indices))
 	mux.HandleFunc("POST /api/agents/install", api(a.changeAgent))
 	mux.HandleFunc("POST /api/agents/uninstall", api(a.changeAgent))
+	mux.HandleFunc("POST /api/remove-all", api(a.removeAll))
 	mux.HandleFunc("POST /api/choose", api(func(*http.Request) (response, error) {
 		path, err := chooseFolder()
 		return response{"path": path}, err

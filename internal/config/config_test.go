@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -72,5 +73,57 @@ func TestInvalidSaveLeavesFileUnchanged(t *testing.T) {
 	cfg, err := ReadFile(path)
 	if err != nil || len(cfg.Sources) != 1 || cfg.Sources[0] != base {
 		t.Fatal("original changed after invalid saves")
+	}
+}
+
+func TestWindowsDefaultPathUsesLocalLow(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows-specific config location")
+	}
+	local := filepath.Join(t.TempDir(), "Local")
+	if err := os.MkdirAll(local, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv(EnvironmentConfig, "")
+	want := filepath.Join(filepath.Dir(local), "LocalLow", "opensearch-log-mcp", "config.local.json")
+	if got := DefaultPath(); got != want {
+		t.Fatalf("DefaultPath() = %q, want %q", got, want)
+	}
+}
+
+func TestMigrateLegacyWindowsCopiesOnlyWhenMissing(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows-specific config migration")
+	}
+	local := filepath.Join(t.TempDir(), "Local")
+	legacy := filepath.Join(local, "opensearch-log-mcp", "server", "config.local.json")
+	if err := os.MkdirAll(filepath.Dir(legacy), 0700); err != nil {
+		t.Fatal(err)
+	}
+	original := []byte(`{"url":"http://old","user":"old-user","password":"old-pass","index":"logs-*"}`)
+	if err := os.WriteFile(legacy, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LOCALAPPDATA", local)
+	target := filepath.Join(filepath.Dir(local), "LocalLow", "opensearch-log-mcp", "config.local.json")
+	if err := MigrateLegacyWindows(target); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != string(original) {
+		t.Fatalf("migrated config = %q, %v", got, err)
+	}
+	updated := []byte(`{"url":"http://new","user":"new-user","password":"new-pass","index":"logs-*"}`)
+	if err := os.WriteFile(target, updated, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateLegacyWindows(target); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != string(updated) {
+		t.Fatal("migration must not overwrite the existing LocalLow config")
+	}
+	if got, err := os.ReadFile(legacy); err != nil || string(got) != string(original) {
+		t.Fatal("migration must keep the old config file as a backup")
 	}
 }

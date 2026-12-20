@@ -69,21 +69,6 @@ func prepareMCPRuntime(exe string, portable bool) (string, []string, error, erro
 	return target, nil, nil, nil
 }
 
-// runtimeInstallDirectory is the folder that holds the single instance
-// state. A portable copy keeps that state next to the executable instead of
-// inside the user profile.
-func runtimeInstallDirectory(executable string, portable bool) string {
-	if portable {
-		return filepath.Dir(executable)
-	}
-	if runtime.GOOS == "windows" {
-		if local := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(local) {
-			return filepath.Join(local, "opensearch-log-mcp")
-		}
-	}
-	return filepath.Dir(executable)
-}
-
 func sameWindowsPath(first, second string) bool {
 	return strings.EqualFold(filepath.Clean(first), filepath.Clean(second))
 }
