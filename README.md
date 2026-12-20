@@ -11,7 +11,7 @@
 
 下载并解压 `oslogs-<tag>-windows-x64.zip`，双击唯一的 `配置中心.exe`。首次启动会把 MCP 服务安装到 `%LOCALAPPDATA%\opensearch-log-mcp\server`，之后配置中心的更新不会替换未变化的 MCP 服务。
 
-Windows 可能弹出“Windows 已保护你的电脑”或“打开文件 - 安全警告”，两者都是未签名程序的常规提示，不是病毒。成因是 Windows 给下载文件打上“来自互联网”的标记，而未签名程序没有可信发布者信誉。核对发布页上的 SHA-256 后，在“更多信息”中选择“仍要运行”即可。配置中心启动后会自行删除该标记，因此第二次双击不会再出现提示。彻底消除提示需要给程序做代码签名，发行工作流已预留签名步骤，详见 [签名说明](docs/SIGNING.md)。
+Windows 可能弹出“Windows 已保护你的电脑”或“打开文件 - 安全警告”，两者都是未签名程序的常规提示，不是病毒。成因是 Windows 给下载文件打上“来自互联网”的标记，而未签名程序没有可信发布者信誉。核对发布页上的 SHA-256 后，在“更多信息”中选择“仍要运行”即可。配置中心启动后会自行删除该标记，因此第二次双击不会再出现提示。彻底消除提示需要给程序做代码签名。本项目使用 [SignPath Foundation](https://signpath.org) 提供的免费开源代码签名，证书由 SignPath Foundation 颁发，发行包由 GitHub Actions 构建后签名，详见 [签名说明](docs/SIGNING.md)。
 
 1. **添加数据源**。填写 OpenSearch Dashboards 的 URL、只读账号、密码、索引模式和默认时间窗。填写账号密码后可点击“加载索引”，从集群里读取可用索引并在下拉框中直接选择，也可以手动填写索引模式。点击“测试连接”检查登录及索引读取权限，再点击“保存全部”。切换页面时保留草稿，接入 Agent 不会保存草稿。
 
@@ -128,6 +128,7 @@ GitHub Actions 根据 `vX.Y.Z` 标签或手动指定的版本构建 Windows x64 
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 本地校验方式、图标生成与发布流程 |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 社区行为准则与举报方式 |
 | [SECURITY.md](SECURITY.md) | 漏洞报告渠道与需要提供的信息 |
+| [PRIVACY.md](PRIVACY.md) | 隐私政策 |
 | [CODE_SIGNING.md](CODE_SIGNING.md) | 代码签名策略 |
 | [docs/SIGNING.md](docs/SIGNING.md) | 签名方案对比与配置步骤 |
 
