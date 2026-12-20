@@ -183,13 +183,13 @@ async function load() {
 $("refreshButton").onclick = (e) => busy(e.currentTarget, load);
 
 const availableIcons = new Set(
-  "claude codebuddy codex cursor dsh gemini opencode pi qoder qodercn qwen trae vscode".split(
+  "antigravity claude codebuddy codex copilot cursor dsh gemini kiro opencode pi qoder qodercn qwen trae vscode workbuddy".split(
     " ",
   ),
 );
 function avatar(a) {
   const box = el("div", a.name[0], "avatar");
-  const id = a.id === "claude-desktop" ? "claude" : a.id;
+  const id = { "claude-desktop": "claude", "workbuddy-ai": "workbuddy" }[a.id] || a.id;
   if (availableIcons.has(id)) {
     const img = el("img");
     img.src = "/icons/" + id + ".svg";

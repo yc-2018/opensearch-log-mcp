@@ -4,6 +4,12 @@
 
 发行版只提供 Windows x64 的 ZIP 包，内含单个 `配置中心.exe`。配置中心与 MCP 服务是同一个可执行文件的不同运行方式。
 
+## [1.1.1] - 2026-12-20
+
+### 修复
+
+- 补齐配置中心缺失的 Agent 图标：从 magpie 项目补充 GitHub Copilot、Antigravity、Kiro 和 WorkBuddy 图标，WorkBuddy AI 复用 WorkBuddy 图标。
+
 ## [1.1.0] - 2026-12-20
 
 ### 变更

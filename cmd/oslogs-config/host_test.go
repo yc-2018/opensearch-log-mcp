@@ -3,7 +3,10 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/yc-2018/opensearch-log-mcp/internal/agents"
@@ -13,13 +16,49 @@ func TestStaticAssetsAndIcons(t *testing.T) {
 	app := &application{manager: agents.NewManager()}
 	mux := http.NewServeMux()
 	app.routes(mux)
-	for _, path := range []string{"/", "/app.css", "/app.js", "/icons/codex.svg"} {
+	for _, path := range []string{
+		"/", "/app.css", "/app.js", "/icons/codex.svg",
+		"/icons/copilot.svg", "/icons/antigravity.svg", "/icons/kiro.svg", "/icons/workbuddy.svg",
+	} {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		request.Host = "127.0.0.1:9000"
 		app.localOnly(mux).ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("GET %s returned %d", path, recorder.Code)
+		}
+	}
+}
+
+func TestEveryAgentHasAnAvatarIcon(t *testing.T) {
+	manager := &agents.Manager{Home: t.TempDir(), AppData: t.TempDir()}
+	items, err := manager.Scan("", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, err := os.ReadFile(filepath.Join("web", "app.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`const availableIcons = new Set\(\s*"([^"]+)"\.split`).FindSubmatch(script)
+	if match == nil {
+		t.Fatal("availableIcons set not found in app.js")
+	}
+	available := map[string]bool{}
+	for _, id := range strings.Fields(string(match[1])) {
+		available[id] = true
+	}
+	aliases := map[string]string{"claude-desktop": "claude", "workbuddy-ai": "workbuddy"}
+	for _, item := range items {
+		id := aliases[item.ID]
+		if id == "" {
+			id = item.ID
+		}
+		if !available[id] {
+			t.Errorf("%s (%s) has no avatar in availableIcons", item.Name, item.ID)
+		}
+		if _, err := os.Stat(filepath.Join("web", "icons", id+".svg")); err != nil {
+			t.Errorf("%s (%s) icon file: %v", item.Name, item.ID, err)
 		}
 	}
 }
